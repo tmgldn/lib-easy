@@ -43,7 +43,7 @@
     }
   },
   "files": {
-    "includes": ["cli/**", "lib/**", "types/**", "*.json"]
+    "includes": ["cli/**", "lib/**", "*.json"]
   },
   "overrides": [
     {
@@ -52,22 +52,6 @@
         "rules": {
           "suspicious": {
             "noConsole": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["types/**"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noExplicitAny": "off"
-          },
-          "style": {
-            "noNamespace": "off",
-            "useNamingConvention": "off",
-            "useConsistentMethodSignatures": "off",
-            "useUnifiedTypeSignatures": "off"
           }
         }
       }

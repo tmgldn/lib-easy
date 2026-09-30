@@ -128,14 +128,23 @@ export function libEasyRoot(): string {
   }
 }
 
-/** Links node_modules/lib-easy to the running lib-easy (used by tests). */
+/** Links the running lib-easy (and its @types/node) into a project's node_modules. */
 export async function linkSelfInto(root: string): Promise<void> {
   await mkdir(join(root, "node_modules"), { recursive: true });
   const target = join(root, "node_modules/lib-easy");
-  if (existsSync(target)) {
-    return;
+  if (!existsSync(target)) {
+    await symlink(libEasyRoot(), target, "dir");
   }
-  await symlink(libEasyRoot(), target, "dir");
+  const selfRoot = libEasyRoot();
+  const nodeTypesSource = join(selfRoot, "node_modules", "@types", "node");
+  if (existsSync(nodeTypesSource)) {
+    const atTypes = join(root, "node_modules", "@types");
+    await mkdir(atTypes, { recursive: true });
+    const nodeTypesTarget = join(atTypes, "node");
+    if (!existsSync(nodeTypesTarget)) {
+      await symlink(nodeTypesSource, nodeTypesTarget, "dir");
+    }
+  }
 }
 
 /**
