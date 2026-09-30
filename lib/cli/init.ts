@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { installHooks } from "../git/hooks.ts";
 import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
 import { errorMessage, printLine } from "../util/out.ts";
 
@@ -28,6 +29,15 @@ export async function runCommand(args: string[]): Promise<number> {
     printLine("init: linked node_modules/lib-easy to the running package");
   } catch (error) {
     printLine(`init: could not link node_modules/lib-easy: ${errorMessage(error)}`);
+  }
+  const hooks = await installHooks(root);
+  for (const hook of hooks.written) {
+    printLine(`init: created ${hook}`);
+  }
+  if (hooks.hooksPathConfigured) {
+    printLine("init: git core.hooksPath points at the generated hooks");
+  } else {
+    printLine(`init: could not set core.hooksPath: ${hooks.gitError ?? "git not available"}`);
   }
   printLine("init: run `npm install` to install dependencies");
   return 0;

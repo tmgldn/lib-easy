@@ -104,6 +104,11 @@ const BIOME_CONTENT = `{
 const CLI_ENTRY = `export { run } from "../lib/cli/run.ts";
 `;
 
+const GITIGNORE = `node_modules/
+dist/
+.lib-easy/
+`;
+
 /** Absolute path of the running lib-easy package root. */
 export function libEasyRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -148,5 +153,6 @@ export async function initProject(root: string, options: InitOptions): Promise<s
   await writeIfMissing(root, "lib/index.ts", GREETING, written);
   await writeIfMissing(root, "lib/cli/run.ts", CLI_RUNNER, written);
   await writeIfMissing(root, "lib/index.test.ts", TEST_SKELETON, written);
+  await writeIfMissing(root, ".gitignore", GITIGNORE, written);
   return written;
 }

@@ -30,6 +30,7 @@ describe("initProject", () => {
         "lib/index.ts",
         "lib/cli/run.ts",
         "lib/index.test.ts",
+        ".gitignore",
       ]);
     } finally {
       await project.cleanup();

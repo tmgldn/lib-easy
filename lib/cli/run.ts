@@ -4,6 +4,7 @@ import { runCommand as changelog } from "./changelog.ts";
 import { runCommand as check } from "./check.ts";
 import { runCommand as dev } from "./dev.ts";
 import { runCommand as doctor } from "./doctor.ts";
+import { runHook } from "./hook.ts";
 import { runCommand as init } from "./init.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
 
@@ -17,6 +18,7 @@ const commands: Record<string, CommandFn> = {
   upgrade,
   build,
   dev,
+  hook: runHook,
 };
 
 const usage = `usage: lib-easy <command> [args]
