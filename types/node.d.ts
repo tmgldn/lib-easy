@@ -16,6 +16,7 @@ declare namespace NodeJS {
     argv0: string;
     execPath: string;
     cwd(): string;
+    chdir(directory: string): void;
     env: ProcessEnv;
     exitCode?: number | string | undefined;
     platform: string;
