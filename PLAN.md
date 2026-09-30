@@ -44,7 +44,47 @@ implemented with Node built-ins only. Their READMEs already say so; they are sup
 - Filled in lib-easy's own package metadata (licence, homepage, author, keywords, README.md,
   LICENSE) so the publish flow's sanity checks pass on this repo
 
+## Done — shipping
+
+- Released v0.1.0 with lib-easy's own publish flow: the flow ran check, audit, version
+  inference (0.0.1 → 0.1.0), changelog, clean reinstall, build, check-build, banner injection,
+  the `ci: release v0.1.0` commit and the `v0.1.0` tag (`--no-publish`, since npm auth is
+  manual); `npm publish` was run by hand from the repo
+- Fixed the pack-install-run test to read the tarball version from package.json (caught by the
+  release flow itself) and added the `--no-publish` flag
+- Simulated-deploy tests: the full release flow (bump, changelog, commit, tag, publish order,
+  declined confirmation, `--no-publish`, failed publish) runs against real git fixtures with
+  the npm steps injected through the `ReleaseDeps` seam
+- Relicensed from Apache-2.0 to AGPL-3.0-or-later (LICENSE, package.json, README); the
+  published 0.1.0 remains Apache-2.0, AGPL applies from the next release
+
 ## Next
 
-- Publish lib-easy to npm with its own release flow, then mark the `-time` packages as
-  deprecated on the registry
+### Mock package sandbox for hermetic testing (planned, not built)
+
+The deploy tests still shell out to real git and fake npm ad hoc. A sandbox makes the release
+flow testable offline, deterministically and across multi-release sequences:
+
+- Mock git repo: an in-memory implementation of just the git surface lib-easy talks to
+  (`status --porcelain=2 --branch`, `tag`, `log`, `remote`, `fetch`, `add`, `commit`, `push`),
+  scriptable to force scenarios that are awkward to stage for real: dirty trees, ahead/behind
+  counts, missing upstream, detached heads, failed pushes, tag collisions
+- Mock npm publish: a fake npm behind the existing `ReleaseDeps` seam, backed by a local
+  version store — `npm show <name> version` answers from the store, `npm publish` records the
+  tarball and bumps the store, `npm audit` is scriptable clean or vulnerable, so
+  "already published" states and 0.1.0 → 0.2.0 sequences become assertable
+- Wire both into the release-flow tests as the default, retiring the ad-hoc npm recorder and
+  the real-git fixture setup wherever the sandbox suffices
+
+### Reconcile AGENTS.md with reality
+
+- Drop "for now, all of the above checks are stubs" (none are)
+- Document the pre-commit hook and the `"precommit"` package.json key alongside the
+  commit/push hooks, and add `publish`/`build`/`dev` to the commands list
+- Decide: keep msg-time's strict commit lint (fixed type whitelist, noun scopes) or relax to
+  the pure conventional-commits format AGENTS.md describes
+
+### Ship
+
+- Release the AGPL build through the publish flow once the sandbox and AGENTS.md items are done
+- Mark the `-time` packages deprecated on the registry, pointing at lib-easy
