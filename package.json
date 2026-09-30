@@ -3,6 +3,13 @@
   "version": "0.0.1",
   "type": "module",
   "description": "All-in-one toolchain for npm library development",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/tbjgolden/lib-easy",
+  "author": {
+    "name": "Tom Golden",
+    "email": "oss@tom.bio",
+    "url": "https://tom.bio"
+  },
   "bin": {
     "lib-easy": "dist/bin/lib-easy.js"
   },
@@ -20,6 +27,16 @@
   "engines": {
     "node": ">=20.1.0"
   },
+  "keywords": [
+    "npm",
+    "library",
+    "toolchain",
+    "typescript",
+    "biome",
+    "zero-config",
+    "conventional-commits",
+    "release"
+  ],
   "scripts": {
     "dev": "lib-easy dev",
     "build": "lib-easy build",
