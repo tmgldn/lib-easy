@@ -1,4 +1,5 @@
 import { stubSaysSuccess } from "../util/stub.ts";
+import { checkLayout } from "./layout.ts";
 
 export interface CheckContext {
   /** Absolute path of the project root being checked. */
@@ -28,9 +29,21 @@ function stubbedCheck(name: string, description: string): Check {
   };
 }
 
+const layoutCheck: Check = {
+  name: "layout",
+  description: "repository layout matches the lib-easy conventions",
+  stubbed: false,
+  run: async (ctx: CheckContext) => {
+    const problems = await checkLayout(ctx.root);
+    if (problems.length > 0) {
+      throw new Error(problems.join("\n"));
+    }
+  },
+};
+
 export function allChecks(): Check[] {
   return [
-    stubbedCheck("layout", "repository layout matches the lib-easy conventions"),
+    layoutCheck,
     stubbedCheck("typecheck", "tsc typechecks cli/ and lib/"),
     stubbedCheck("lint", "biome lint and formatting are clean"),
     stubbedCheck("tests", "unit tests pass"),
