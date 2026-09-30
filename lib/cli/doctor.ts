@@ -1,20 +1,30 @@
 import { allChecks } from "../check/registry.ts";
+import { diagnose } from "../doctor/doctor.ts";
 import { printLine } from "../util/out.ts";
 
 /** `lib-easy doctor`: sanity-checks the toolchain state, including what is still stubbed. */
 export async function runCommand(_args: string[]): Promise<number> {
-  const checks = await allChecks();
-  const stubbed = checks.filter((check) => check.stubbed);
+  const root = process.cwd();
+  const findings = await diagnose(root);
+  let failed = false;
   printLine("doctor: lib-easy health report");
-  for (const check of checks) {
-    let state: string;
-    if (check.stubbed) {
-      state = "STUB";
-    } else {
-      state = "real";
+  for (const finding of findings) {
+    if (!finding.ok) {
+      failed = true;
     }
-    printLine(`  ${check.name.padEnd(10)} ${check.description} — ${state}`);
+    const state = finding.ok ? "ok  " : "FAIL";
+    printLine(`  ${state} ${finding.name}: ${finding.message}`);
+  }
+  const checks = allChecks();
+  const stubbed = checks.filter((check) => check.stubbed);
+  for (const check of stubbed) {
+    printLine(`  STUB ${check.name}: ${check.description}`);
   }
   printLine(`doctor: ${stubbed.length} check(s) still stubbed`);
+  if (failed) {
+    printLine("doctor: FAILED");
+    return 1;
+  }
+  printLine("doctor: ok");
   return 0;
 }
