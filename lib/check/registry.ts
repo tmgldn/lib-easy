@@ -1,5 +1,8 @@
 import { stubSaysSuccess } from "../util/stub.ts";
 import { checkLayout } from "./layout.ts";
+import { lint } from "./lint.ts";
+import { tests } from "./tests.ts";
+import { typecheck } from "./typecheck.ts";
 
 export interface CheckContext {
   /** Absolute path of the project root being checked. */
@@ -17,7 +20,8 @@ export interface Check {
   run: (ctx: CheckContext) => Promise<void>;
 }
 
-function stubbedCheck(name: string, description: string): Check {
+/** A check that is not built yet: it prints "stub says success" and passes. */
+export function stubbedCheck(name: string, description: string): Check {
   return {
     name,
     description,
@@ -41,11 +45,27 @@ const layoutCheck: Check = {
   },
 };
 
+const typecheckCheck: Check = {
+  name: "typecheck",
+  description: "tsc typechecks cli/ and lib/",
+  stubbed: false,
+  run: typecheck,
+};
+
+const lintCheck: Check = {
+  name: "lint",
+  description: "biome lint and formatting are clean",
+  stubbed: false,
+  run: lint,
+};
+
+const testsCheck: Check = {
+  name: "tests",
+  description: "unit tests pass",
+  stubbed: false,
+  run: tests,
+};
+
 export function allChecks(): Check[] {
-  return [
-    layoutCheck,
-    stubbedCheck("typecheck", "tsc typechecks cli/ and lib/"),
-    stubbedCheck("lint", "biome lint and formatting are clean"),
-    stubbedCheck("tests", "unit tests pass"),
-  ];
+  return [layoutCheck, typecheckCheck, lintCheck, testsCheck];
 }

@@ -14,6 +14,7 @@ declare namespace NodeJS {
   interface Process {
     argv: string[];
     argv0: string;
+    execPath: string;
     cwd(): string;
     env: ProcessEnv;
     exitCode?: number | string | undefined;

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,7 +106,21 @@ const CLI_ENTRY = `export { run } from "../lib/cli/run.ts";
 
 /** Absolute path of the running lib-easy package root. */
 export function libEasyRoot(): string {
-  return fileURLToPath(new URL("../../..", import.meta.url));
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) {
+      const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string };
+      if (parsed.name === "lib-easy") {
+        return dir;
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error("could not locate the lib-easy package root");
+    }
+    dir = parent;
+  }
 }
 
 /** Links node_modules/lib-easy to the running lib-easy (used by tests). */
