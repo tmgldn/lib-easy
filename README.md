@@ -70,4 +70,4 @@ link. `--dry-run` plans the release without touching anything.
 
 ## Licence
 
-Apache-2.0
+AGPL-3.0-or-later
