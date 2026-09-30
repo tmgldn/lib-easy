@@ -6,6 +6,7 @@ import { runCommand as dev } from "./dev.ts";
 import { runCommand as doctor } from "./doctor.ts";
 import { runHook } from "./hook.ts";
 import { runCommand as init } from "./init.ts";
+import { runCommand as publish } from "./publish.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
 
 export type CommandFn = (args: string[]) => Promise<number>;
@@ -18,6 +19,7 @@ const commands: Record<string, CommandFn> = {
   upgrade,
   build,
   dev,
+  publish,
   hook: runHook,
 };
 
@@ -30,7 +32,8 @@ commands:
   doctor     sanity-check the toolchain state
   upgrade    upgrade lib-easy and run registered codemods
   build      build ESM + .d.ts output and CLI bins
-  dev        run tests in watch mode with coverage`;
+  dev        run tests in watch mode with coverage
+  publish    run the full check, then npm publish (--dry-run supported)`;
 
 /** CLI entrypoint: dispatches a command and returns a process exit code. */
 export function run(argv: string[]): Promise<number> {
