@@ -86,12 +86,16 @@ export function renderChangelog(input: ChangelogInput): string {
 export const UNRELEASED_HEADING = "## Unreleased";
 
 /** Composes the full CHANGELOG.md content, preserving older sections. */
-export function composeChangelog(existing: string | null, section: string): string {
-  const heading = section === "" ? UNRELEASED_HEADING : `${UNRELEASED_HEADING}\n\n${section}`;
+export function composeChangelog(
+  existing: string | null,
+  section: string,
+  headingTitle: string = UNRELEASED_HEADING,
+): string {
+  const heading = section === "" ? headingTitle : `${headingTitle}\n\n${section}`;
   if (existing === null) {
     return `# Changelog\n\n${heading}\n`;
   }
-  const marker = `${UNRELEASED_HEADING}\n`;
+  const marker = `${headingTitle}\n`;
   const markerIndex = existing.indexOf(marker);
   if (markerIndex >= 0) {
     const before = existing.slice(0, markerIndex);

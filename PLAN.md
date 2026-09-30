@@ -21,47 +21,30 @@
   `check-build`
 - Adopted `@types/node` and dropped the hand-written ambient declarations
 
-## Next — integrate the sibling `-time` packages
+## Done — the sibling `-time` packages are integrated
 
-The functionality of `../msg-time`, `../lint-time` and `../pub-time` is being folded into
-lib-easy. Their READMEs already say so; after the items below ship, they are superseded. All of
-this is achievable with Node built-ins — no new dependencies.
+The functionality of `../msg-time`, `../lint-time` and `../pub-time` now lives in lib-easy,
+implemented with Node built-ins only. Their READMEs already say so; they are superseded.
 
-### From msg-time — position-aware commit message linting
+- From msg-time: position-aware `LintError` rule set (valid types, noun scopes, single space
+  after the colon, empty line after the header, `!` marker), used by the commit-msg hook
+- From lint-time: `lib-easy precommit` — staged-file pipelines driven by a package.json
+  `"precommit"` array of `[glob, ...commands]` entries; globstar/wildcard/brace-set globs,
+  pipeline merging, argv chunking, shell escaping, `git add` re-staging; wired as a
+  pre-commit hook
+- From pub-time: semver inference (registry version plus commits since the last `v#.#.#`
+  tag, `feat` → minor, `!`/`BREAKING CHANGE` → major, 0.x and prerelease special cases)
+- From pub-time: release flow in `lib-easy publish` — preconditions (main, clean tree, level
+  with remote), package.json sanity checks, `npm audit`, interactive confirmation with a
+  final checklist, version bump, CHANGELOG section, clean reinstall, build, check-build,
+  license banner injection, tag, push, `npm publish`, prefilled GitHub release link;
+  `--dry-run` plans without touching anything
+- From pub-time: npm package-name validation (naming rules, scopes, core-module and
+  blacklist checks) in `init`
 
-- Return structured `LintError` items (message, line, colStart, colEnd) from the commit-message
-  check, so hook output points at the exact problem
-- Enforce msg-time's full rule set: valid types (build chore ci docs feat fix perf refactor
-  revert style test), scope must be a noun, exactly one space after the colon, empty line after
-  the header, `!` breaking-change marker
-- Reuse msg-time's test cases where applicable
+## Next
 
-### From lint-time — staged-file linting (pre-commit)
-
-- `lib-easy precommit` (hidden hook command): run configured commands against staged files,
-  lint-staged-style, from a package.json array of `[glob, ...commands]` entries
-- Port lint-time's glob-to-regex (`**` globstar, `*` wildcard, `{a,b}` brace sets) and shell
-  escaping
-- Port pipeline merging (dedupe command sequences across matching files) and argv chunking below
-  a max length
-- Re-stage fixed files with `git add` after each pipeline
-- Generate and install a pre-commit hook alongside the existing commit-msg and pre-push hooks
-
-### From pub-time — release flow
-
-- Semver inference: next version from the npm registry version plus commits since the last
-  `v#.#.#` tag; `feat` → minor, `!`/`BREAKING CHANGE` → major, patch otherwise, including the
-  0.x special cases
-- Publish preconditions: on `main` with `origin/main` upstream, level with remote, clean tree
-- `package.json` sanity checks before publishing: name, `files`, license, keywords,
-  description, engines, homepage, and a real `README.md`
-- `npm audit` clean as a publish precondition
-- Clean reinstall (`npm install --engine-strict --ignore-scripts`), then build, test and
-  check-build before publishing
-- Tag `v#.#.#`, push commits and tag, `npm publish`, then print a prefilled GitHub release link
-  with the generated changelog body
-- Interactive `release? [N/y]` confirmation with a final human checklist, skipped under
-  `--dry-run`
-- Interactive npm package-name validation in `init` (pub-time's `.scripts/lib/npmName.ts` rules)
-- Optional: inject a `/**! name | author | @license */` banner into built entrypoints at
-  publish time
+- Fill in lib-easy's own package metadata (licence, homepage, keywords, README.md) so the
+  publish flow's sanity checks pass on this repo
+- Publish lib-easy to npm with its own release flow, then mark the `-time` packages as
+  deprecated on the registry

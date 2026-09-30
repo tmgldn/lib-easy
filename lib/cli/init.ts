@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { installHooks } from "../git/hooks.ts";
 import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
+import { validateNpmName } from "../init/npmName.ts";
 import { errorMessage, printLine } from "../util/out.ts";
 
 async function installedVersion(): Promise<string> {
@@ -16,6 +17,13 @@ export async function runCommand(args: string[]): Promise<number> {
   const nameIndex = args.indexOf("--name");
   const explicitName = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
   const name = explicitName ?? basename(root);
+  const validation = validateNpmName(name);
+  if (!validation.valid) {
+    for (const error of validation.errors) {
+      printLine(`init: invalid package name "${name}": ${error}`);
+    }
+    return 1;
+  }
   const version = await installedVersion();
   const written = await initProject(root, { name, libEasyVersion: version });
   for (const file of written) {

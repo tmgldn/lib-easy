@@ -33,7 +33,7 @@ commands:
   upgrade    upgrade lib-easy and run registered codemods
   build      build ESM + .d.ts output and CLI bins
   dev        run tests in watch mode with coverage
-  publish    run the full check, then npm publish (--dry-run supported)`;
+  publish    the release flow: check, sanity, audit, version, tag, publish (--dry-run supported)`;
 
 /** CLI entrypoint: dispatches a command and returns a process exit code. */
 export function run(argv: string[]): Promise<number> {
