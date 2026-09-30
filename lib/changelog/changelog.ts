@@ -1,5 +1,5 @@
 import { commitMessageProblem, type ParsedCommit, parseCommitMessage } from "../commit/parser.ts";
-import { capture } from "../util/spawn.ts";
+import { type GitRunner, realGit } from "../git/runner.ts";
 
 export interface ChangelogEntry {
   commit: ParsedCommit;
@@ -13,11 +13,14 @@ export interface ChangelogInput {
 }
 
 /** Collects commit messages since the last reachable tag. */
-export async function collectCommitsSinceTag(root: string): Promise<ChangelogInput> {
-  const describe = capture("git", ["describe", "--tags", "--abbrev=0"], { cwd: root });
+export async function collectCommitsSinceTag(
+  root: string,
+  git: GitRunner = realGit,
+): Promise<ChangelogInput> {
+  const describe = git.capture(["describe", "--tags", "--abbrev=0"], root);
   const tag = describe.status === 0 ? describe.stdout.trim() : null;
   const range = tag === null ? ["HEAD"] : [`${tag}..HEAD`];
-  const log = capture("git", ["log", "--pretty=format:%B%x01", ...range], { cwd: root });
+  const log = git.capture(["log", "--pretty=format:%B%x01", ...range], root);
   if (log.status !== 0) {
     throw new Error(`git log failed: ${log.stderr}`);
   }
@@ -123,7 +126,7 @@ export function composeChangelog(
 }
 
 /** Generates the full CHANGELOG.md content for the repo at root. */
-export async function generateChangelog(root: string): Promise<string> {
-  const input = await collectCommitsSinceTag(root);
+export async function generateChangelog(root: string, git: GitRunner = realGit): Promise<string> {
+  const input = await collectCommitsSinceTag(root, git);
   return composeChangelog(null, renderChangelog(input));
 }

@@ -58,31 +58,35 @@ implemented with Node built-ins only. Their READMEs already say so; they are sup
 - Relicensed from Apache-2.0 to AGPL-3.0-or-later (LICENSE, package.json, README); the
   published 0.1.0 remains Apache-2.0, AGPL applies from the next release
 
+## Done — the mock package sandbox
+
+Hermetic release-flow testing: the deploy tests no longer shell out to real git or fake npm ad hoc.
+
+- `GitRunner` seam (`lib/git/runner.ts`): everything in the release path talks to git through an
+  injectable runner; `collectCommitsSinceTag`, `getCommitsSinceLastTag` and the release flow take
+  it as a parameter defaulting to real git
+- `MockGit` (`lib/release/sandbox.ts`): an in-memory repository speaking exactly the git surface
+  lib-easy parses (porcelain v2 branch headers, `%H`/`%B` log formats, tag ranges, describe),
+  scriptable for dirty trees, ahead/behind counts, missing upstreams, detached heads, failed
+  fetches, failed pushes and tag collisions, recording every invocation
+- `MockNpm`: a fake registry behind the existing `ReleaseDeps` seam, backed by a local version
+  store — registry lookups answer from the store, `npm publish` records the tarball and bumps
+  the store, `npm audit` and `check-build` are scriptable clean or failing
+- Release-flow tests run on the sandbox as the default: the ad-hoc npm recorder and the
+  real-git fixture setup are retired; new scripted tests cover missing upstream, ahead of the
+  remote, failed fetch, failed push and tag collision, plus a full 0.1.0 → 0.2.0 two-release
+  sequence asserting the store, tags and changelog across releases
+
+## Done — AGENTS.md reconciled with reality
+
+- Dropped "for now, all of the above checks are stubs"; documented the pre-commit hook and the
+  `"precommit"` package.json key; added `dev`, `build`, `publish` and `precommit` to the
+  commands list
+- Decision made: keep msg-time's strict commit lint (fixed type whitelist, noun scopes); AGENTS.md
+  now documents the rule set instead of the loose format description
+- Shipping is deferred by choice; nothing else blocks it
+
 ## Next
-
-### Mock package sandbox for hermetic testing (planned, not built)
-
-The deploy tests still shell out to real git and fake npm ad hoc. A sandbox makes the release
-flow testable offline, deterministically and across multi-release sequences:
-
-- Mock git repo: an in-memory implementation of just the git surface lib-easy talks to
-  (`status --porcelain=2 --branch`, `tag`, `log`, `remote`, `fetch`, `add`, `commit`, `push`),
-  scriptable to force scenarios that are awkward to stage for real: dirty trees, ahead/behind
-  counts, missing upstream, detached heads, failed pushes, tag collisions
-- Mock npm publish: a fake npm behind the existing `ReleaseDeps` seam, backed by a local
-  version store — `npm show <name> version` answers from the store, `npm publish` records the
-  tarball and bumps the store, `npm audit` is scriptable clean or vulnerable, so
-  "already published" states and 0.1.0 → 0.2.0 sequences become assertable
-- Wire both into the release-flow tests as the default, retiring the ad-hoc npm recorder and
-  the real-git fixture setup wherever the sandbox suffices
-
-### Reconcile AGENTS.md with reality
-
-- Drop "for now, all of the above checks are stubs" (none are)
-- Document the pre-commit hook and the `"precommit"` package.json key alongside the
-  commit/push hooks, and add `publish`/`build`/`dev` to the commands list
-- Decide: keep msg-time's strict commit lint (fixed type whitelist, noun scopes) or relax to
-  the pure conventional-commits format AGENTS.md describes
 
 ### Ship
 

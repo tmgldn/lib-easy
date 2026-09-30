@@ -5,7 +5,7 @@
  */
 
 import { commitMessageProblem, parseCommitMessage } from "../commit/parser.ts";
-import { capture } from "../util/spawn.ts";
+import { type GitRunner, realGit } from "../git/runner.ts";
 import {
   isFirstBefore,
   nextVersion,
@@ -62,16 +62,17 @@ function classify(message: string): CommitSemver {
 }
 
 /** All commits since the last `v#.#.#` tag (all commits when there is no tag). */
-export async function getCommitsSinceLastTag(root: string): Promise<ReleaseCommit[]> {
-  const tags = capture("git", ["tag", "--list", "v*"], { cwd: root });
+export async function getCommitsSinceLastTag(
+  root: string,
+  git: GitRunner = realGit,
+): Promise<ReleaseCommit[]> {
+  const tags = git.capture(["tag", "--list", "v*"], root);
   if (tags.status !== 0) {
     throw new Error(`git tag failed: ${tags.stderr}`);
   }
   const latest = latestVersionTag(tags.stdout.split("\n"));
   const range = latest === null ? [] : [`v${versionToString(latest)}..HEAD`];
-  const log = capture("git", ["--no-pager", "log", "--pretty=format:%H%x1f%B%x1e", ...range], {
-    cwd: root,
-  });
+  const log = git.capture(["--no-pager", "log", "--pretty=format:%H%x1f%B%x1e", ...range], root);
   if (log.status !== 0) {
     throw new Error(`git log failed: ${log.stderr}`);
   }

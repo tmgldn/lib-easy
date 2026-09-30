@@ -7,8 +7,8 @@
   "homepage": "https://github.com/tbjgolden/lib-easy",
   "author": {
     "name": "Tom Golden",
-    "email": "oss@tom.bio",
-    "url": "https://tom.bio"
+    "email": "oss@tmgldn.com",
+    "url": "https://tmgldn.com"
   },
   "bin": {
     "lib-easy": "dist/bin/lib-easy.js"

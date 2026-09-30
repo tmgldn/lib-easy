@@ -16,6 +16,7 @@ import {
   composeChangelog,
   renderChangelog,
 } from "../changelog/changelog.ts";
+import { type GitRunner, realGit } from "../git/runner.ts";
 import { ask } from "../util/ask.ts";
 import { capture, runAttached } from "../util/spawn.ts";
 import {
@@ -43,6 +44,11 @@ export interface ReleaseDeps {
   npm: (args: readonly string[]) => Promise<number | null>;
   /** Asks the user for confirmation; resolvable with anything. */
   ask: (prompt: string) => Promise<string>;
+  /**
+   * The git surface the release flow talks to. Injectable so tests can run
+   * the flow against an in-memory repository.
+   */
+  git: GitRunner;
 }
 
 export interface ReleaseOptions {
@@ -106,10 +112,8 @@ interface GitStatus {
   remotes: string[];
 }
 
-function readGitStatus(root: string): GitStatus {
-  const status = capture("git", ["--no-optional-locks", "status", "--porcelain=2", "--branch"], {
-    cwd: root,
-  });
+function readGitStatus(root: string, git: GitRunner): GitStatus {
+  const status = git.capture(["--no-optional-locks", "status", "--porcelain=2", "--branch"], root);
   if (status.status !== 0) {
     throw new Error("not a git repository (or git failed)");
   }
@@ -134,7 +138,8 @@ function readGitStatus(root: string): GitStatus {
       clean = false;
     }
   }
-  const remotes = capture("git", ["remote"], { cwd: root })
+  const remotes = git
+    .capture(["remote"], root)
     .stdout.split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
@@ -209,8 +214,8 @@ async function writePackageJsonVersion(root: string, next: string): Promise<void
   await writeFile(path, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
-async function writeChangelogSection(root: string, heading: string): Promise<void> {
-  const input = await collectCommitsSinceTag(root);
+async function writeChangelogSection(root: string, heading: string, git: GitRunner): Promise<void> {
+  const input = await collectCommitsSinceTag(root, git);
   const changelogPath = join(root, "CHANGELOG.md");
   const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
   await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));
@@ -224,6 +229,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     audit: npmAudit,
     npm: (args) => runAttached("npm", args, { cwd: root }),
     ask,
+    git: realGit,
     ...options.deps,
   };
 
@@ -239,7 +245,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as PackageJsonLike;
   let status: GitStatus;
   try {
-    status = readGitStatus(root);
+    status = readGitStatus(root, deps.git);
   } catch (error) {
     log(`release: ${error instanceof Error ? error.message : "git failed"}`);
     return 1;
@@ -263,7 +269,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     }
     if (!options.dryRun) {
       log("release: fetching remotes");
-      const fetch = await runAttached("git", ["fetch", "--all", "--prune"], { cwd: root });
+      const fetch = await deps.git.run(["fetch", "--all", "--prune"], root);
       if (fetch !== 0) {
         log("release: git fetch failed");
         return 1;
@@ -306,7 +312,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const prev = published.version ?? NEW_VERSION;
   let commits: Awaited<ReturnType<typeof getCommitsSinceLastTag>>;
   try {
-    commits = await getCommitsSinceLastTag(root);
+    commits = await getCommitsSinceLastTag(root, deps.git);
   } catch (error) {
     log(`release: ${error instanceof Error ? error.message : "git log failed"}`);
     return 1;
@@ -362,7 +368,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   }
   if (
     (await step("add the release section to CHANGELOG.md", async () => {
-      await writeChangelogSection(root, `## v${next}`);
+      await writeChangelogSection(root, `## v${next}`, deps.git);
     })) !== 0
   ) {
     return 1;
@@ -397,18 +403,18 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
 
   if (
     (await step("commit the release", () =>
-      runAttached("git", ["add", "-A"], { cwd: root }).then((code) =>
-        code === 0
-          ? runAttached("git", ["commit", "-m", `ci: release v${next}`], { cwd: root })
-          : code,
-      ),
+      deps.git
+        .run(["add", "-A"], root)
+        .then((code) =>
+          code === 0 ? deps.git.run(["commit", "-m", `ci: release v${next}`], root) : code,
+        ),
     )) !== 0
   ) {
     return 1;
   }
   if (
     (await step(`tag v${next}`, () =>
-      runAttached("git", ["tag", "-a", `v${next}`, "-m", next], { cwd: root }),
+      deps.git.run(["tag", "-a", `v${next}`, "-m", next], root),
     )) !== 0
   ) {
     return 1;
@@ -416,9 +422,9 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   if (
     status.remotes.length > 0 &&
     (await step("push commits and tag", () =>
-      runAttached("git", ["push"], { cwd: root }).then((code) =>
-        code === 0 ? runAttached("git", ["push", "origin", `v${next}`], { cwd: root }) : code,
-      ),
+      deps.git
+        .run(["push"], root)
+        .then((code) => (code === 0 ? deps.git.run(["push", "origin", `v${next}`], root) : code)),
     )) !== 0
   ) {
     return 1;
