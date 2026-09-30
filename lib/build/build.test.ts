@@ -73,7 +73,11 @@ describe("standing dependency: pack, install, run", () => {
 
       const pack = capture("npm", ["pack", "--pack-destination", fixture.root], { cwd: repoRoot });
       strictEqual(pack.status, 0, `${pack.stdout}${pack.stderr}`);
-      const tarball = `${fixture.root}/lib-easy-0.0.1.tgz`;
+      // The tarball is named after the current version, whatever the release flow set it to.
+      const repoVersion = (
+        JSON.parse(await readFile(join(repoRoot, "package.json"), "utf8")) as { version?: string }
+      ).version;
+      const tarball = `${fixture.root}/lib-easy-${repoVersion}.tgz`;
       strictEqual(existsSync(tarball), true, "expected a packed tarball");
 
       const install = capture("npm", ["install", "--no-save", "--no-audit", "--no-fund", tarball], {
