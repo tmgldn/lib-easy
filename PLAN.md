@@ -1,97 +1,67 @@
-# lib-easy Build Plan
+# lib-easy Plan
 
-Ordered so that every milestone ends with something executable and verifiable. Ordering principle:
-testing infrastructure lands first, every command starts as a stub, and each real check replaces its
-stub without ever breaking the local workflow.
+## Done
 
-## M0 — Bootstrap the repo
+- Bootstrapped the repo: full `package.json` (dev/build/check-build tripwire/test, bin, engines),
+  canonical `tsconfig.json` and `biome.json` doubling as the consumer-extended bases, minimal
+  `cli/index.ts` and `lib/` skeleton, stubbed `npx lib-easy check`
+- Test harness + temp-fixture helper, plus the first pure module: the conventional-commit parser
+  with thorough unit tests
+- Layout enforcement in `check`: `cli/*.ts` contain only `export from` (TS compiler API), tests
+  match `lib/**/*.test.ts` only, no `.scripts` folders
+- `init`: generates consumer `package.json`, `tsconfig.json`/`biome.json` extending lib-easy's,
+  with the golden invariant test (init output always passes `check`)
+- Git hooks via `core.hooksPath`: commit-msg uses the parser, pre-push runs the check subset,
+  all Node built-ins
+- `build`: ESM + `.d.ts` output only, generated bin files, verified by a pack → install → run test
+- `changelog`: conventional commits since the last tag → `CHANGELOG.md`, pure string work
+- `doctor`: verifies extended configs, real `check-build`, installed hooks, pending migrations
+- `upgrade` codemod registry keyed on installed version; publish flow runs full `check` first
+- Dogfood hardening: lib-easy runs its own hooks/check/publish loop, real project-specific
+  `check-build`
+- Adopted `@types/node` and dropped the hand-written ambient declarations
 
-- Full `package.json` (scripts: `dev`, `build`, `check-build: "exit 1"`, plus `test`; `bin`;
-  `engines: node >= 20.1.0`)
-- Canonical `tsconfig.json` and `biome.json` in the repo root — these double as the files consumers
-  `extend`, so they exist from day one
-- Minimal `cli/index.ts` (only `export from`) and `lib/` skeleton; `npx lib-easy check` exists and
-  prints "stub says success" for every not-yet-built check
-- One trivial `lib/**/*.test.ts` proving the harness
+## Next — integrate the sibling `-time` packages
 
-**Done when:** `node --test` passes, `npx lib-easy check` exits 0, `npx lib-easy doctor` reports
-what's still stubbed.
+The functionality of `../msg-time`, `../lint-time` and `../pub-time` is being folded into
+lib-easy. Their READMEs already say so; after the items below ship, they are superseded. All of
+this is achievable with Node built-ins — no new dependencies.
 
-## M1 — Test harness + first pure module
+### From msg-time — position-aware commit message linting
 
-- Temp-fixture helper: `mkdtemp` under `os.tmpdir()`, template writer, teardown
-- Commit-message parser (conventional commits) as the first real `lib/` module, with thorough unit
-  tests
+- Return structured `LintError` items (message, line, colStart, colEnd) from the commit-message
+  check, so hook output points at the exact problem
+- Enforce msg-time's full rule set: valid types (build chore ci docs feat fix perf refactor
+  revert style test), scope must be a noun, exactly one space after the colon, empty line after
+  the header, `!` breaking-change marker
+- Reuse msg-time's test cases where applicable
 
-**Done when:** parser unit tests green across valid/invalid/edge cases; fixture helper reusable by
-all later integration tests.
+### From lint-time — staged-file linting (pre-commit)
 
-## M2 — Layout enforcement
+- `lib-easy precommit` (hidden hook command): run configured commands against staged files,
+  lint-staged-style, from a package.json array of `[glob, ...commands]` entries
+- Port lint-time's glob-to-regex (`**` globstar, `*` wildcard, `{a,b}` brace sets) and shell
+  escaping
+- Port pipeline merging (dedupe command sequences across matching files) and argv chunking below
+  a max length
+- Re-stage fixed files with `git add` after each pipeline
+- Generate and install a pre-commit hook alongside the existing commit-msg and pre-push hooks
 
-- Real checks behind the `check` stub: `cli/*.ts` contain only `export from` (TS compiler API), test
-  files match `lib/**/*.test.ts`, no `.scripts` folders
+### From pub-time — release flow
 
-**Done when:** integration test — generated clean fixture passes `check`; three dirty fixtures (bad
-cli file, stray test, `.scripts/`) each fail with a specific message. `check` also passes on
-lib-easy itself.
-
-## M3 — `init`
-
-- Generates consumer `package.json`, `tsconfig.json`/`biome.json` extending lib-easy's, writes
-  scripts, `lib/` and `cli/` skeletons
-
-**Done when:** the golden invariant test passes: whatever `init` produces, `check` accepts. Re-run
-after every later milestone.
-
-## M4 — Git hooks
-
-- `init` sets `core.hooksPath` to generated hook files; commit-msg hook uses the M1 parser;
-  pre-push runs the check subset; all Node built-ins
-
-**Done when:** in a `git init`-ed temp fixture, a commit with a bad message is rejected, a good one
-passes, and the pre-push hook runs `check`.
-
-## M5 — `build`
-
-- ESM + `.d.ts` output, no CJS, no bundling; CLI bin files (`#!/usr/bin/env node`) generated from
-  `cli/*.ts`
-
-**Done when:** built output can be `npm pack`-ed, installed into a fixture, and the generated binary
-runs. Missing `cli/` folder produces no bin and no error.
-
-## M6 — `changelog`
-
-- Conventional commits since last tag → `CHANGELOG.md`, pure string work
-
-**Done when:** temp git repo with known commits and a tag produces exact expected output.
-
-## M7 — `doctor`
-
-- Verifies configs actually extend lib-easy's, `check-build` isn't the tripwire, hooks installed and
-  pointing at generated files; reports pending migrations
-
-**Done when:** fixture with the `exit 1` tripwire fails doctor; fixing `check-build` makes it pass;
-both cases asserted in tests.
-
-## M8 — `upgrade` + publish flow
-
-- Codemod registry keyed on installed version (stubs acceptable); publish flow runs full `check`
-  before publishing
-
-**Done when:** doctor on a fixture with an older fake version reports the pending migration; publish
-dry-run in a fixture refuses to proceed when `check` fails.
-
-## M9 — Dogfood hardening
-
-- lib-easy's own hooks, check, and publish flow run against itself; replace its own `check-build`
-  tripwire with a real project-specific check (pack → install → run, per M5)
-
-**Done when:** the full loop — commit, push, pack, install, run — works on this repo with no special
-carve-outs.
-
-## Standing dependencies
-
-Two checks keep the milestones honest:
-
-- The M3 invariant test (init output must always pass check) is rerun in every milestone.
-- M5's pack test is the only place packaging is verified — nothing in-tree counts.
+- Semver inference: next version from the npm registry version plus commits since the last
+  `v#.#.#` tag; `feat` → minor, `!`/`BREAKING CHANGE` → major, patch otherwise, including the
+  0.x special cases
+- Publish preconditions: on `main` with `origin/main` upstream, level with remote, clean tree
+- `package.json` sanity checks before publishing: name, `files`, license, keywords,
+  description, engines, homepage, and a real `README.md`
+- `npm audit` clean as a publish precondition
+- Clean reinstall (`npm install --engine-strict --ignore-scripts`), then build, test and
+  check-build before publishing
+- Tag `v#.#.#`, push commits and tag, `npm publish`, then print a prefilled GitHub release link
+  with the generated changelog body
+- Interactive `release? [N/y]` confirmation with a final human checklist, skipped under
+  `--dry-run`
+- Interactive npm package-name validation in `init` (pub-time's `.scripts/lib/npmName.ts` rules)
+- Optional: inject a `/**! name | author | @license */` banner into built entrypoints at
+  publish time
