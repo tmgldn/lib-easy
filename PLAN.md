@@ -41,10 +41,10 @@ implemented with Node built-ins only. Their READMEs already say so; they are sup
   `--dry-run` plans without touching anything
 - From pub-time: npm package-name validation (naming rules, scopes, core-module and
   blacklist checks) in `init`
+- Filled in lib-easy's own package metadata (licence, homepage, author, keywords, README.md,
+  LICENSE) so the publish flow's sanity checks pass on this repo
 
 ## Next
 
-- Fill in lib-easy's own package metadata (licence, homepage, keywords, README.md) so the
-  publish flow's sanity checks pass on this repo
 - Publish lib-easy to npm with its own release flow, then mark the `-time` packages as
   deprecated on the registry

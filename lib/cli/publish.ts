@@ -11,11 +11,12 @@ import { runCommand as runCheck } from "./check.ts";
  */
 export async function runCommand(args: string[], deps?: Partial<ReleaseDeps>): Promise<number> {
   const dryRun = args.includes("--dry-run");
+  const noPublish = args.includes("--no-publish");
   printLine("publish: running the full check first");
   const code = await runCheck([]);
   if (code !== 0) {
     printLine("publish: refused, check failed");
     return 1;
   }
-  return runRelease(process.cwd(), { dryRun, log: printLine, ask, deps });
+  return runRelease(process.cwd(), { dryRun, noPublish, log: printLine, ask, deps });
 }

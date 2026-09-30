@@ -39,6 +39,8 @@ export interface ReleaseDeps {
 
 export interface ReleaseOptions {
   dryRun: boolean;
+  /** Prepare everything (version, changelog, build, tag) but skip `npm publish`. */
+  noPublish: boolean;
   log: (message: string) => void;
   ask: (prompt: string) => Promise<string>;
   deps?: Partial<ReleaseDeps>;
@@ -418,7 +420,11 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   ) {
     return 1;
   }
-  if ((await step("npm publish", () => runAttached("npm", ["publish"], { cwd: root }))) !== 0) {
+  if (options.noPublish) {
+    log("release: npm publish skipped (--no-publish); run it when ready");
+  } else if (
+    (await step("npm publish", () => runAttached("npm", ["publish"], { cwd: root }))) !== 0
+  ) {
     return 1;
   }
 
@@ -428,6 +434,6 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
       `${pkg.homepage}/releases/new?tag=v${next}&title=v${next}&body=${encodeURIComponent(markdown)}`,
     );
   }
-  log(`release: v${next} published`);
+  log(`release: v${next} ${options.dryRun ? "planned (dry run)" : "ready"}`);
   return 0;
 }
