@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { commitMessageProblem } from "../commit/parser.ts";
+import { formatLintErrors, lintCommitMessage } from "../commit/lint.ts";
+import { runPrecommit } from "../precommit/precommit.ts";
 import { printErrLine, printLine } from "../util/out.ts";
 import { runCommand as runCheck } from "./check.ts";
 
@@ -20,13 +21,18 @@ export async function runHook(args: string[]): Promise<number> {
       return 1;
     }
     const message = await readFile(messageFile, "utf8");
-    const problem = commitMessageProblem(message);
-    if (problem !== null) {
-      printErrLine(`commit-msg: rejected: ${problem}`);
+    const errors = lintCommitMessage(message);
+    if (errors.length > 0) {
+      printErrLine("commit-msg: rejected");
+      printErrLine(formatLintErrors(errors));
       printErrLine('commit-msg: expected "<type>[scope][!]: <description>"');
       return 1;
     }
     return 0;
+  }
+  if (name === "pre-commit") {
+    printLine("pre-commit: linting staged files");
+    return runPrecommit(process.cwd());
   }
   if (name === "pre-push") {
     printLine("pre-push: running lib-easy check");

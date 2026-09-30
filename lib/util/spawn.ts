@@ -54,6 +54,25 @@ export function runAttached(
   });
 }
 
+/**
+ * Runs a shell command string with inherited stdio, for user-configured
+ * commands whose arguments were shell-escaped by the caller.
+ */
+export function runShellAttached(command: string, options?: SpawnOptions): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    const child: ChildProcess = spawn(command, {
+      shell: true,
+      cwd: options?.cwd,
+      env: options?.env === undefined ? process.env : options.env,
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      resolve(code);
+    });
+  });
+}
+
 /** Last lines of captured output, for error messages. */
 export function tail(text: string, maxLines = 20): string {
   const lines = text.split("\n").filter((line) => line.trim() !== "");

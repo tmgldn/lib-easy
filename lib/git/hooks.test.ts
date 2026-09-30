@@ -1,12 +1,12 @@
 import { strictEqual } from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { access, mkdir, rm } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { createFixture, type Fixture } from "../fixture/fixture.ts";
 import { initProject, linkSelfInto } from "../init/init.ts";
 import { capture } from "../util/spawn.ts";
-import { HOOKS_DIR, installHooks, readHooksPath } from "./hooks.ts";
+import { HOOK_NAMES, HOOKS_DIR, installHooks, readHooksPath } from "./hooks.ts";
 
 const GIT_ENV = {
   GIT_AUTHOR_NAME: "tester",
@@ -44,7 +44,7 @@ describe("installHooks", () => {
     const fixture = await setupProject();
     openFixture = fixture;
     strictEqual(readHooksPath(fixture.root), HOOKS_DIR);
-    for (const name of ["commit-msg", "pre-push"]) {
+    for (const name of HOOK_NAMES) {
       const hookPath = join(fixture.root, HOOKS_DIR, name);
       strictEqual(existsSync(hookPath), true);
       await access(hookPath);
@@ -67,6 +67,29 @@ describe("installHooks", () => {
     try {
       const commit = git(fixture, "commit", "-m", "feat: initial project");
       strictEqual(commit.status, 0, `${commit.stdout}${commit.stderr}`);
+    } finally {
+      await fixture.remove();
+    }
+  });
+
+  test("pre-commit runs the staged-file pipeline on commit", async () => {
+    const fixture = await setupProject();
+    try {
+      const packageJsonPath = join(fixture.root, "package.json");
+      const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      packageJson.precommit = [
+        [
+          "lib/**",
+          "node --eval \"const fs=require('node:fs');fs.writeFileSync('marker.txt','ran')\"",
+        ],
+      ];
+      await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
+      const commit = git(fixture, "commit", "-m", "feat: initial project");
+      strictEqual(commit.status, 0, `${commit.stdout}${commit.stderr}`);
+      strictEqual(existsSync(join(fixture.root, "marker.txt")), true);
     } finally {
       await fixture.remove();
     }

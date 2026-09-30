@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { capture } from "../util/spawn.ts";
 
 /** Hooks lib-easy installs and wires through `core.hooksPath`. */
-export const HOOK_NAMES = ["commit-msg", "pre-push"] as const;
+export const HOOK_NAMES = ["pre-commit", "commit-msg", "pre-push"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
