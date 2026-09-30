@@ -80,25 +80,39 @@ function hooksMessage(hooksPath: string | null, hooksInstalled: boolean): string
   return `core.hooksPath is "${hooksPath}", expected "${HOOKS_DIR}"`;
 }
 
+function isLibEasyItself(root: string): boolean {
+  const manifest = join(root, "package.json");
+  if (!existsSync(manifest)) {
+    return false;
+  }
+  const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string };
+  return parsed.name === "lib-easy";
+}
+
 /**
  * Sanity checks everything: configs actually extend lib-easy's, check-build is
  * not the tripwire, and git hooks are installed via core.hooksPath.
  */
 export async function diagnose(root: string): Promise<DoctorFinding[]> {
   const findings: DoctorFinding[] = [];
+  const self = isLibEasyItself(root);
 
   const biomeConfig = readJson(join(root, "biome.json"));
   findings.push({
     name: "biome extends",
-    ok: biomeConfig !== null && extendsLibEasyBiome(biomeConfig),
-    message: biomeMessage(biomeConfig),
+    ok: self || (biomeConfig !== null && extendsLibEasyBiome(biomeConfig)),
+    message: self
+      ? "this is the lib-easy package itself; biome.json is the shared base"
+      : biomeMessage(biomeConfig),
   });
 
   const tsConfig = readJson(join(root, "tsconfig.json"));
   findings.push({
     name: "tsconfig extends",
-    ok: tsConfig !== null && extendsLibEasyTsConfig(tsConfig),
-    message: tsConfigMessage(tsConfig),
+    ok: self || (tsConfig !== null && extendsLibEasyTsConfig(tsConfig)),
+    message: self
+      ? "this is the lib-easy package itself; tsconfig.json is the shared base"
+      : tsConfigMessage(tsConfig),
   });
 
   const packageJson = readJson(join(root, "package.json")) as {

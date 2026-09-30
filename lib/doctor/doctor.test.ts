@@ -2,7 +2,7 @@ import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createFixture, type Fixture } from "../fixture/fixture.ts";
 import { installHooks } from "../git/hooks.ts";
-import { initProject, linkSelfInto } from "../init/init.ts";
+import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
 import { capture } from "../util/spawn.ts";
 import { type DoctorFinding, diagnose } from "./doctor.ts";
 
@@ -130,5 +130,13 @@ describe("diagnose", () => {
     } finally {
       await fixture.remove();
     }
+  });
+});
+
+describe("dogfood", () => {
+  test("lib-easy itself passes doctor", async () => {
+    const findings = await diagnose(libEasyRoot());
+    const failed = findings.filter((finding) => !finding.ok);
+    deepStrictEqual(failed, [], findings.map((finding) => finding.message).join("; "));
   });
 });
