@@ -16,6 +16,7 @@ import {
   composeChangelog,
   renderChangelog,
 } from "../changelog/changelog.ts";
+import { ask } from "../util/ask.ts";
 import { capture, runAttached } from "../util/spawn.ts";
 import {
   buildRelease,
@@ -35,6 +36,13 @@ export interface PublishedVersion {
 export interface ReleaseDeps {
   resolvePublishedVersion: (name: string, root: string) => Promise<PublishedVersion>;
   audit: (root: string) => Promise<void>;
+  /**
+   * Runs an npm subcommand (install, run, publish) from the project root.
+   * Injectable so tests can simulate the whole deploy without side effects.
+   */
+  npm: (args: readonly string[]) => Promise<number | null>;
+  /** Asks the user for confirmation; resolvable with anything. */
+  ask: (prompt: string) => Promise<string>;
 }
 
 export interface ReleaseOptions {
@@ -42,7 +50,6 @@ export interface ReleaseOptions {
   /** Prepare everything (version, changelog, build, tag) but skip `npm publish`. */
   noPublish: boolean;
   log: (message: string) => void;
-  ask: (prompt: string) => Promise<string>;
   deps?: Partial<ReleaseDeps>;
 }
 
@@ -215,6 +222,8 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const deps: ReleaseDeps = {
     resolvePublishedVersion,
     audit: npmAudit,
+    npm: (args) => runAttached("npm", args, { cwd: root }),
+    ask,
     ...options.deps,
   };
 
@@ -320,7 +329,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     log(`release:   - ${item}`);
   }
   if (!options.dryRun) {
-    const answer = (await options.ask(`release ${next}? [N/y]`)).trim().toLowerCase();
+    const answer = (await deps.ask(`release ${next}? [N/y]`)).trim().toLowerCase();
     if (answer !== "y") {
       log("release: aborted");
       return 1;
@@ -361,21 +370,15 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   if (
     (await step("reinstall dependencies from scratch", async () => {
       await rm(join(root, "node_modules"), { recursive: true, force: true });
-      return runAttached("npm", ["install", "--engine-strict"], { cwd: root });
+      return deps.npm(["install", "--engine-strict"]);
     })) !== 0
   ) {
     return 1;
   }
-  if (
-    (await step("run the build", () => runAttached("npm", ["run", "build"], { cwd: root }))) !== 0
-  ) {
+  if ((await step("run the build", () => deps.npm(["run", "build"]))) !== 0) {
     return 1;
   }
-  if (
-    (await step("run check-build", () =>
-      runAttached("npm", ["run", "check-build"], { cwd: root }),
-    )) !== 0
-  ) {
+  if ((await step("run check-build", () => deps.npm(["run", "check-build"]))) !== 0) {
     return 1;
   }
   if (
@@ -422,9 +425,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   }
   if (options.noPublish) {
     log("release: npm publish skipped (--no-publish); run it when ready");
-  } else if (
-    (await step("npm publish", () => runAttached("npm", ["publish"], { cwd: root }))) !== 0
-  ) {
+  } else if ((await step("npm publish", () => deps.npm(["publish"]))) !== 0) {
     return 1;
   }
 

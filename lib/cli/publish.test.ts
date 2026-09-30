@@ -1,4 +1,5 @@
-import { strictEqual } from "node:assert/strict";
+import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -19,6 +20,30 @@ const offlineDeps: Partial<ReleaseDeps> = {
   resolvePublishedVersion: async () => ({ version: null }),
 };
 
+/** The last published version on the registry, for the deploy simulation. */
+const publishedAt = (version: {
+  major: number;
+  minor: number;
+  patch: number;
+}): Partial<ReleaseDeps> => ({
+  resolvePublishedVersion: async () => ({ version }),
+});
+
+/** Records npm subcommands and fakes them succeeding. */
+function recordingNpm(failAt?: string): {
+  calls: string[][];
+  npm: (args: readonly string[]) => Promise<number | null>;
+} {
+  const calls: string[][] = [];
+  return {
+    calls,
+    npm: (args) => {
+      calls.push([...args]);
+      return Promise.resolve([...args].join(" ") === failAt ? 1 : 0);
+    },
+  };
+}
+
 function git(fixture: Fixture, ...args: string[]) {
   return capture("git", args, { cwd: fixture.root, env: { ...process.env, ...GIT_ENV } });
 }
@@ -35,7 +60,7 @@ async function releasableFixture(name: string): Promise<Fixture> {
     `${JSON.stringify(
       {
         name,
-        version: "0.1.0",
+        version: "0.0.9",
         type: "module",
         description: "A demo library for the publish flow tests",
         license: "Apache-2.0",
@@ -123,6 +148,103 @@ describe("publish flow", () => {
     const after = await readFile(join(fixture.root, "package.json"), "utf8");
     strictEqual(after, before, "dry-run must not modify package.json");
     strictEqual(existsSyncTag(fixture, "v0.1.0"), false);
+  });
+
+  test("simulated deploy: bump, changelog, commit, tag and publish", async () => {
+    const fixture = await releasableFixture("publish-demo");
+    openFixtures.push(fixture);
+    const recorder = recordingNpm();
+    const deps: Partial<ReleaseDeps> = {
+      ...publishedAt({ major: 0, minor: 0, patch: 1 }),
+      audit: async () => undefined,
+      npm: recorder.npm,
+      ask: async () => "y",
+    };
+    const { runCommand } = await import("./publish.ts");
+    const code = await chdiredRun(() => runCommand([], deps), fixture.root);
+    strictEqual(code, 0);
+
+    // The version was bumped in package.json.
+    const pkg = JSON.parse(await readFile(join(fixture.root, "package.json"), "utf8")) as {
+      version: string;
+    };
+    strictEqual(pkg.version, "0.1.0");
+
+    // The changelog has a release section for the new version.
+    const changelog = await readFile(join(fixture.root, "CHANGELOG.md"), "utf8");
+    strictEqual(changelog.includes("## v0.1.0"), true, changelog);
+
+    // The release commit and tag exist.
+    const lastCommit = git(fixture, "log", "-1", "--pretty=%s");
+    strictEqual(lastCommit.stdout.trim(), "ci: release v0.1.0");
+    strictEqual(git(fixture, "tag", "--list").stdout.trim(), "v0.1.0");
+
+    // The npm steps ran in order: reinstall, build, check-build, publish.
+    deepStrictEqual(recorder.calls, [
+      ["install", "--engine-strict"],
+      ["run", "build"],
+      ["run", "check-build"],
+      ["publish"],
+    ]);
+  });
+
+  test("simulated deploy: declining the confirmation leaves nothing behind", async () => {
+    const fixture = await releasableFixture("publish-demo");
+    openFixtures.push(fixture);
+    const recorder = recordingNpm();
+    const deps: Partial<ReleaseDeps> = {
+      ...publishedAt({ major: 0, minor: 0, patch: 1 }),
+      audit: async () => undefined,
+      npm: recorder.npm,
+      ask: async () => "n",
+    };
+    const { runCommand } = await import("./publish.ts");
+    const code = await chdiredRun(() => runCommand([], deps), fixture.root);
+    strictEqual(code, 1);
+    const pkg = JSON.parse(await readFile(join(fixture.root, "package.json"), "utf8")) as {
+      version: string;
+    };
+    strictEqual(pkg.version, "0.0.9");
+    strictEqual(existsSync(join(fixture.root, "CHANGELOG.md")), false);
+    strictEqual(existsSyncTag(fixture, "v0.1.0"), false);
+    deepStrictEqual(recorder.calls, []);
+  });
+
+  test("simulated deploy: --no-publish stops after the tag", async () => {
+    const fixture = await releasableFixture("publish-demo");
+    openFixtures.push(fixture);
+    const recorder = recordingNpm();
+    const deps: Partial<ReleaseDeps> = {
+      ...publishedAt({ major: 0, minor: 0, patch: 1 }),
+      audit: async () => undefined,
+      npm: recorder.npm,
+      ask: async () => "y",
+    };
+    const { runCommand } = await import("./publish.ts");
+    const code = await chdiredRun(() => runCommand(["--no-publish"], deps), fixture.root);
+    strictEqual(code, 0);
+    strictEqual(
+      recorder.calls.some((call) => call.join(" ") === "publish"),
+      false,
+    );
+    strictEqual(existsSyncTag(fixture, "v0.1.0"), true);
+  });
+
+  test("simulated deploy: a failed publish exits nonzero after the tag", async () => {
+    const fixture = await releasableFixture("publish-demo");
+    openFixtures.push(fixture);
+    const recorder = recordingNpm("publish");
+    const deps: Partial<ReleaseDeps> = {
+      ...publishedAt({ major: 0, minor: 0, patch: 1 }),
+      audit: async () => undefined,
+      npm: recorder.npm,
+      ask: async () => "y",
+    };
+    const { runCommand } = await import("./publish.ts");
+    const code = await chdiredRun(() => runCommand([], deps), fixture.root);
+    strictEqual(code, 1);
+    // The commit and tag happened before the publish step.
+    strictEqual(existsSyncTag(fixture, "v0.1.0"), true);
   });
 });
 

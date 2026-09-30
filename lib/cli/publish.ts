@@ -1,5 +1,4 @@
 import { type ReleaseDeps, runRelease } from "../release/release.ts";
-import { ask } from "../util/ask.ts";
 import { printLine } from "../util/out.ts";
 import { runCommand as runCheck } from "./check.ts";
 
@@ -18,5 +17,5 @@ export async function runCommand(args: string[], deps?: Partial<ReleaseDeps>): P
     printLine("publish: refused, check failed");
     return 1;
   }
-  return runRelease(process.cwd(), { dryRun, noPublish, log: printLine, ask, deps });
+  return runRelease(process.cwd(), { dryRun, noPublish, log: printLine, deps });
 }
