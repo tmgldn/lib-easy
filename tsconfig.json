@@ -19,5 +19,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["cli/**/*.ts", "lib/**/*.ts", "types/**/*.d.ts"]
+  "files": ["types/node.d.ts"],
+  "include": ["cli/**/*.ts", "lib/**/*.ts"]
 }

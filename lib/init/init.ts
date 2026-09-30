@@ -1,0 +1,138 @@
+import { existsSync } from "node:fs";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface InitOptions {
+  /** npm package name of the new library. */
+  name: string;
+  /** Installed version of lib-easy, recorded as a devDependency. */
+  libEasyVersion: string;
+}
+
+const GREETING = `export function greet(name: string): string {
+  return \`hello, \${name}\`;
+}
+`;
+
+const CLI_RUNNER = `export function run(_args: string[]): Promise<number> {
+  process.stdout.write("todo: implement the cli\\n");
+  return Promise.resolve(0);
+}
+`;
+
+const TEST_SKELETON = `import { strictEqual } from "node:assert/strict";
+import { test } from "node:test";
+import { greet } from "./index.ts";
+
+test("greet", () => {
+  strictEqual(greet("world"), "hello, world");
+});
+`;
+
+async function writeIfMissing(
+  root: string,
+  relativePath: string,
+  content: string,
+  written: string[],
+): Promise<void> {
+  const absolute = join(root, relativePath);
+  if (existsSync(absolute)) {
+    return;
+  }
+  await mkdir(dirname(absolute), { recursive: true });
+  await writeFile(absolute, content);
+  written.push(relativePath);
+}
+
+function packageJsonContent(options: InitOptions): string {
+  const binName = options.name.replace(/^@[^/]+\//, "");
+  const content = {
+    name: options.name,
+    version: "0.1.0",
+    type: "module",
+    exports: {
+      ".": "./dist/cli/index.js",
+    },
+    bin: {
+      [binName]: `./dist/bin/${binName}.js`,
+    },
+    files: ["dist"],
+    engines: {
+      node: ">=20.1.0",
+    },
+    scripts: {
+      dev: "lib-easy dev",
+      build: "lib-easy build",
+      "check-build": "exit 1",
+      test: 'node --test "lib/**/*.test.ts"',
+    },
+    devDependencies: {
+      "lib-easy": `^${options.libEasyVersion}`,
+    },
+  };
+  return `${JSON.stringify(content, null, 2)}\n`;
+}
+
+const TSCONFIG_CONTENT = `{
+  "extends": "lib-easy/tsconfig.json",
+  "include": ["cli/**/*.ts", "lib/**/*.ts"]
+}
+`;
+
+const TSCONFIG_BUILD_CONTENT = `{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "."
+  },
+  "exclude": ["lib/**/*.test.ts"]
+}
+`;
+
+const BIOME_CONTENT = `{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": ["lib-easy/biome.json"],
+  "files": {
+    "includes": ["cli/**", "lib/**", "types/**", "*.json"]
+  }
+}
+`;
+
+const CLI_ENTRY = `export { run } from "../lib/cli/run.ts";
+`;
+
+/** Absolute path of the running lib-easy package root. */
+export function libEasyRoot(): string {
+  return fileURLToPath(new URL("../../..", import.meta.url));
+}
+
+/** Links node_modules/lib-easy to the running lib-easy (used by tests). */
+export async function linkSelfInto(root: string): Promise<void> {
+  await mkdir(join(root, "node_modules"), { recursive: true });
+  const target = join(root, "node_modules/lib-easy");
+  if (existsSync(target)) {
+    return;
+  }
+  await symlink(libEasyRoot(), target, "dir");
+}
+
+/**
+ * Initialises a lib project: package.json, configs extending lib-easy's,
+ * and lib/ and cli/ skeletons. Existing files are never overwritten.
+ * Returns the list of created files, relative to the root.
+ */
+export async function initProject(root: string, options: InitOptions): Promise<string[]> {
+  const written: string[] = [];
+  await writeIfMissing(root, "package.json", packageJsonContent(options), written);
+  await writeIfMissing(root, "tsconfig.json", TSCONFIG_CONTENT, written);
+  await writeIfMissing(root, "tsconfig.build.json", TSCONFIG_BUILD_CONTENT, written);
+  await writeIfMissing(root, "biome.json", BIOME_CONTENT, written);
+  await writeIfMissing(root, "cli/index.ts", CLI_ENTRY, written);
+  await writeIfMissing(root, "lib/index.ts", GREETING, written);
+  await writeIfMissing(root, "lib/cli/run.ts", CLI_RUNNER, written);
+  await writeIfMissing(root, "lib/index.test.ts", TEST_SKELETON, written);
+  return written;
+}

@@ -1,7 +1,34 @@
-import { stubSaysSuccess } from "../util/stub.ts";
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
+import { errorMessage, printLine } from "../util/out.ts";
 
-/** `lib-easy init`: initialises a lib project. Stub until M3. */
-export function runCommand(_args: string[]): Promise<number> {
-  stubSaysSuccess("init");
-  return Promise.resolve(0);
+async function installedVersion(): Promise<string> {
+  const packageJson = await readFile(join(libEasyRoot(), "package.json"), "utf8");
+  const parsed = JSON.parse(packageJson) as { version?: string };
+  return parsed.version ?? "0.0.0";
+}
+
+/** `lib-easy init`: initialises a lib project in the current directory. */
+export async function runCommand(args: string[]): Promise<number> {
+  const root = process.cwd();
+  const nameIndex = args.indexOf("--name");
+  const explicitName = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
+  const name = explicitName ?? basename(root);
+  const version = await installedVersion();
+  const written = await initProject(root, { name, libEasyVersion: version });
+  for (const file of written) {
+    printLine(`init: created ${file}`);
+  }
+  if (written.length === 0) {
+    printLine("init: nothing to do, all files already exist");
+  }
+  try {
+    await linkSelfInto(root);
+    printLine("init: linked node_modules/lib-easy to the running package");
+  } catch (error) {
+    printLine(`init: could not link node_modules/lib-easy: ${errorMessage(error)}`);
+  }
+  printLine("init: run `npm install` to install dependencies");
+  return 0;
 }
