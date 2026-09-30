@@ -1,5 +1,33 @@
 {
   "name": "lib-easy",
   "version": "0.0.1",
-  "type": "module"
+  "type": "module",
+  "description": "All-in-one toolchain for npm library development",
+  "bin": {
+    "lib-easy": "dist/bin/lib-easy.js"
+  },
+  "exports": {
+    ".": "./dist/cli/index.js",
+    "./package.json": "./package.json",
+    "./tsconfig.json": "./tsconfig.json",
+    "./biome.json": "./biome.json"
+  },
+  "files": [
+    "dist",
+    "tsconfig.json",
+    "biome.json"
+  ],
+  "engines": {
+    "node": ">=20.1.0"
+  },
+  "scripts": {
+    "dev": "lib-easy dev",
+    "build": "lib-easy build",
+    "check-build": "exit 1",
+    "test": "node --test \"lib/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@biomejs/biome": "^2.5.15",
+    "typescript": "^7.0.2"
+  }
 }
