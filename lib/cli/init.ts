@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { installHooks } from "../git/hooks.ts";
+import { ensureGitRepo } from "../git/repo.ts";
 import { initProject, libEasyVersion, linkSelfInto } from "../init/init.ts";
 import { validateNpmName } from "../init/npmName.ts";
 import { errorMessage, printLine } from "../util/out.ts";
@@ -28,6 +29,12 @@ export async function runCommand(streams: Streams = processStreams): Promise<num
     printLine("init: linked node_modules/lib-easy to the running package", streams);
   } catch (error) {
     printLine(`init: could not link node_modules/lib-easy: ${errorMessage(error)}`, streams);
+  }
+  const repo = ensureGitRepo(root);
+  if (repo.created) {
+    printLine("init: created a git repository on branch main", streams);
+  } else if (repo.gitError !== undefined) {
+    printLine(`init: could not create a git repository: ${repo.gitError}`, streams);
   }
   const hooks = await installHooks(root);
   for (const hook of hooks.written) {

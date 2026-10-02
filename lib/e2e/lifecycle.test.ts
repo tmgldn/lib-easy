@@ -42,6 +42,7 @@ import { commitMessageProblem, formatProblems, parseCommitMessage } from "../com
 import { diagnose } from "../doctor/doctor.ts";
 import { createFixture, type Fixture } from "../fixture/fixture.ts";
 import { HOOK_NAMES, HOOKS_DIR, installHooks, readHooksPath } from "../git/hooks.ts";
+import { ensureGitRepo } from "../git/repo.ts";
 import { commitMsgHook, run as runCommitMsgBin } from "../hooks/commit-msg.ts";
 import { run as runPreCommitBin } from "../hooks/pre-commit.ts";
 import { run as runPrePushBin } from "../hooks/pre-push.ts";
@@ -529,6 +530,28 @@ async function stageInit(ctx: StageContext): Promise<void> {
     { "demo-lib": "./dist/bin/demo-lib.js" },
     "scoped bins drop the scope",
   );
+
+  // ensureGitRepo creates a repository outside one and leaves existing ones alone.
+  ctx.git.notARepo = true;
+  const fresh = ensureGitRepo(ctx.root);
+  strictEqual(fresh.created, true, "ensureGitRepo must create a repository when there is none");
+  strictEqual(fresh.gitError, undefined, "a created repository reports no git error");
+  strictEqual(
+    hasCall(ctx.git.calls, ["rev-parse", "--git-dir"]) &&
+      hasCall(ctx.git.calls, ["init", "-b", "main"]),
+    true,
+    "ensureGitRepo must detect the repo, then run git init -b main",
+  );
+  strictEqual(ctx.git.notARepo, false, "git init turns the mock into a repository");
+  const callsAfterInit = ctx.git.calls.length;
+  const existing = ensureGitRepo(ctx.root);
+  strictEqual(existing.created, false, "ensureGitRepo must leave an existing repository alone");
+  strictEqual(
+    ctx.git.calls.length,
+    callsAfterInit + 1,
+    "an existing repository only answers the rev-parse",
+  );
+  strictEqual(existing.gitError, undefined, "no git error inside a repository");
 }
 
 async function stageHooks(ctx: StageContext): Promise<void> {

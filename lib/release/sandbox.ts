@@ -202,19 +202,41 @@ export class MockGit {
     add: (operands) => this.addResult(operands),
     commit: (operands) => this.commitResult(operands),
     push: (operands) => this.pushResult(operands),
+    "rev-parse": (operands) => this.revParseResult(operands),
   };
 
   private respond(args: readonly string[]): CapturedResult {
+    const rest = args.filter((arg) => !GLOBAL_FLAGS.has(arg));
+    if (rest[0] === "init") {
+      return this.initResult(rest.slice(1));
+    }
     if (this.notARepo) {
       return fail(128, "fatal: not a git repository (or any of the parent directories): .git");
     }
-    const rest = args.filter((arg) => !GLOBAL_FLAGS.has(arg));
     const [command = "", ...operands] = rest;
     const handler = this.handlers[command];
     if (handler === undefined) {
       unsupportedGit(args);
     }
     return handler(operands, rest);
+  }
+
+  private initResult(operands: readonly string[]): CapturedResult {
+    if (operands.length !== 2 || operands[0] !== "-b" || operands[1] === undefined) {
+      unsupportedGit(["init", ...operands]);
+    }
+    const reinit = !this.notARepo;
+    this.notARepo = false;
+    return ok(
+      reinit ? "Reinitialized existing Git repository" : "Initialized empty Git repository",
+    );
+  }
+
+  private revParseResult(operands: readonly string[]): CapturedResult {
+    if (operands.length !== 1 || operands[0] !== "--git-dir") {
+      unsupportedGit(["rev-parse", ...operands]);
+    }
+    return ok(".git\n");
   }
 
   private statusResult(): CapturedResult {
