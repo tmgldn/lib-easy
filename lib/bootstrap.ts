@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { buildProject } from "./build/build.ts";
 import { installHooks } from "./git/hooks.ts";
 import { libEasyRoot } from "./init/init.ts";
+import { errorMessage } from "./util/out.ts";
 
 /**
  * Development bootstrap for the lib-easy repository itself, run by the
@@ -40,8 +41,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  process.stderr.write(
-    `lib-easy bootstrap failed: ${error instanceof Error ? error.message : String(error)}\n`,
-  );
+  process.stderr.write(`lib-easy bootstrap failed: ${errorMessage(error)}\n`);
   process.exitCode = 1;
 });

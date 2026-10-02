@@ -1,13 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOOK_NAMES, HOOKS_DIR, readHooksPath } from "../git/hooks.ts";
-import { libEasyRoot } from "../init/init.ts";
+import { libEasyVersion } from "../init/init.ts";
 import { installedLibEasyVersion, pendingCodemods } from "../upgrade/codemods.ts";
-
-function runningLibEasyVersion(): string {
-  const manifest = readFileSync(join(libEasyRoot(), "package.json"), "utf8");
-  return (JSON.parse(manifest) as { version?: string }).version ?? "0.0.0";
-}
 
 export interface DoctorFinding {
   name: string;
@@ -34,30 +29,18 @@ function extendsLibEasyBiome(config: unknown): boolean {
 }
 
 function extendsLibEasyTsConfig(config: unknown): boolean {
-  if (typeof config !== "object" || config === null) {
-    return false;
-  }
-  return (config as { extends?: unknown }).extends === "lib-easy/tsconfig.json";
+  return (
+    typeof config === "object" &&
+    config !== null &&
+    (config as { extends?: unknown }).extends === "lib-easy/tsconfig.json"
+  );
 }
 
-function biomeMessage(config: unknown): string {
+function configMessage(file: string, expected: string, config: unknown, ok: boolean): string {
   if (config === null) {
-    return "biome.json is missing";
+    return `${file} is missing`;
   }
-  if (extendsLibEasyBiome(config)) {
-    return "biome.json extends lib-easy/biome.json";
-  }
-  return 'biome.json must extend "lib-easy/biome.json"';
-}
-
-function tsConfigMessage(config: unknown): string {
-  if (config === null) {
-    return "tsconfig.json is missing";
-  }
-  if (extendsLibEasyTsConfig(config)) {
-    return "tsconfig.json extends lib-easy/tsconfig.json";
-  }
-  return 'tsconfig.json must extend "lib-easy/tsconfig.json"';
+  return ok ? `${file} extends ${expected}` : `${file} must extend "${expected}"`;
 }
 
 function checkBuildMessage(checkBuild: unknown): string {
@@ -80,44 +63,38 @@ function hooksMessage(hooksPath: string | null, hooksInstalled: boolean): string
   return `core.hooksPath is "${hooksPath}", expected "${HOOKS_DIR}"`;
 }
 
-function isLibEasyItself(root: string): boolean {
-  const manifest = join(root, "package.json");
-  if (!existsSync(manifest)) {
-    return false;
-  }
-  const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string };
-  return parsed.name === "lib-easy";
-}
-
 /**
  * Sanity checks everything: configs actually extend lib-easy's, check-build is
  * not the tripwire, and git hooks are installed via core.hooksPath.
  */
 export async function diagnose(root: string): Promise<DoctorFinding[]> {
   const findings: DoctorFinding[] = [];
-  const self = isLibEasyItself(root);
+  const packageJson = readJson(join(root, "package.json")) as {
+    name?: string;
+    scripts?: Record<string, unknown>;
+  } | null;
+  const self = packageJson?.name === "lib-easy";
 
   const biomeConfig = readJson(join(root, "biome.json"));
+  const biomeOk = biomeConfig !== null && extendsLibEasyBiome(biomeConfig);
   findings.push({
     name: "biome extends",
-    ok: self || (biomeConfig !== null && extendsLibEasyBiome(biomeConfig)),
+    ok: self || biomeOk,
     message: self
       ? "this is the lib-easy package itself; biome.json is the shared base"
-      : biomeMessage(biomeConfig),
+      : configMessage("biome.json", "lib-easy/biome.json", biomeConfig, biomeOk),
   });
 
   const tsConfig = readJson(join(root, "tsconfig.json"));
+  const tsOk = tsConfig !== null && extendsLibEasyTsConfig(tsConfig);
   findings.push({
     name: "tsconfig extends",
-    ok: self || (tsConfig !== null && extendsLibEasyTsConfig(tsConfig)),
+    ok: self || tsOk,
     message: self
       ? "this is the lib-easy package itself; tsconfig.json is the shared base"
-      : tsConfigMessage(tsConfig),
+      : configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsConfig, tsOk),
   });
 
-  const packageJson = readJson(join(root, "package.json")) as {
-    scripts?: Record<string, unknown>;
-  } | null;
   const checkBuild = packageJson?.scripts?.["check-build"];
   findings.push({
     name: "check-build",
@@ -135,8 +112,7 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
   });
 
   const installed = await installedLibEasyVersion(root);
-  const running = runningLibEasyVersion();
-  const pending = installed === null ? [] : pendingCodemods(installed, running);
+  const pending = installed === null ? [] : pendingCodemods(installed, libEasyVersion());
   findings.push({
     name: "migrations",
     ok: true,

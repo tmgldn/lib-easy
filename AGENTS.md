@@ -34,9 +34,6 @@ driven by the consumer package.json `"precommit"` array of `[glob, ...commands]`
 files the commands change. Hooks and check scripts are implemented with Node built-ins only — no
 husky, no third-party hook managers.
 
-If something is not yet decided or specified, stub it rather than guessing. Stubs must not block the
-local workflow: they print "stub says success" and exit 0.
-
 ## Repository layout
 
 The layout structure is fixed, and it is machine-enforced by lib-easy checks, not just documented.

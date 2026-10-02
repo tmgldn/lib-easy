@@ -11,8 +11,6 @@ export interface Fixture {
   readonly root: string;
   /** Absolute path for a path relative to the fixture root. */
   path(relativePath: string): string;
-  /** Creates directories for the relative path, like `mkdir -p`. */
-  mkdir(relativePath: string): Promise<string>;
   /** Writes a file at the relative path, creating parent directories. */
   write(relativePath: string, content: string): Promise<string>;
   /** Writes a template: relative path to file content. Parents are created. */
@@ -24,11 +22,6 @@ export interface Fixture {
 export async function createFixture(prefix = "lib-easy-fixture-"): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), prefix));
   const path = (relativePath: string): string => join(root, relativePath);
-  const mkdir = async (relativePath: string): Promise<string> => {
-    const absolute = path(relativePath);
-    await fsMkdir(absolute, { recursive: true });
-    return absolute;
-  };
   const write = async (relativePath: string, content: string): Promise<string> => {
     const absolute = path(relativePath);
     await fsMkdir(dirname(absolute), { recursive: true });
@@ -43,5 +36,5 @@ export async function createFixture(prefix = "lib-easy-fixture-"): Promise<Fixtu
   const remove = async (): Promise<void> => {
     await rm(root, { recursive: true, force: true });
   };
-  return { root, path, mkdir, write, writeTree, remove };
+  return { root, path, write, writeTree, remove };
 }

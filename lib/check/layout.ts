@@ -49,16 +49,9 @@ export async function checkLayout(root: string): Promise<string[]> {
     }
   }
 
-  const cliEntryPoints = files.filter((file) => {
-    if (!file.startsWith("cli/")) {
-      return false;
-    }
-    const withinCli = file.slice("cli/".length);
-    return withinCli.endsWith(".ts") && !withinCli.includes("/");
-  });
+  const cliEntryPoints = files.filter((file) => /^cli\/[^/]+\.ts$/.test(file));
   const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
-  const entryPoints = cliEntryPoints.length + libFiles.length > 0;
-  if (!entryPoints) {
+  if (cliEntryPoints.length + libFiles.length === 0) {
     problems.push("no entrypoint found: add cli/*.ts or lib/*.ts");
   }
 
@@ -68,20 +61,18 @@ export async function checkLayout(root: string): Promise<string[]> {
     }
   }
 
-  if (cliEntryPoints.length > 0) {
-    const absolutePaths = cliEntryPoints.map((file) => join(root, file));
-    const parsed = await parseFiles(absolutePaths);
-    for (const [index, file] of cliEntryPoints.entries()) {
-      const parsedFile = parsed.get(absolutePaths[index] ?? "");
-      if (parsedFile === undefined) {
-        continue;
-      }
-      for (const statement of parsedFile.statements) {
-        if (!statement.isExportFrom) {
-          problems.push(
-            `${file}: only "export ... from" statements are allowed, found ${statement.kindName}`,
-          );
-        }
+  const absolutePaths = cliEntryPoints.map((file) => join(root, file));
+  const parsed = await parseFiles(absolutePaths);
+  for (const [index, file] of cliEntryPoints.entries()) {
+    const parsedFile = parsed.get(absolutePaths[index] ?? "");
+    if (parsedFile === undefined) {
+      continue;
+    }
+    for (const statement of parsedFile.statements) {
+      if (!statement.isExportFrom) {
+        problems.push(
+          `${file}: only "export ... from" statements are allowed, found ${statement.kindName}`,
+        );
       }
     }
   }

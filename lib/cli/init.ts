@@ -1,15 +1,8 @@
-import { readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { installHooks } from "../git/hooks.ts";
-import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
+import { initProject, libEasyVersion, linkSelfInto } from "../init/init.ts";
 import { validateNpmName } from "../init/npmName.ts";
 import { errorMessage, printLine } from "../util/out.ts";
-
-async function installedVersion(): Promise<string> {
-  const packageJson = await readFile(join(libEasyRoot(), "package.json"), "utf8");
-  const parsed = JSON.parse(packageJson) as { version?: string };
-  return parsed.version ?? "0.0.0";
-}
 
 /** `lib-easy init`: initialises a lib project in the current directory. */
 export async function runCommand(args: string[]): Promise<number> {
@@ -24,8 +17,7 @@ export async function runCommand(args: string[]): Promise<number> {
     }
     return 1;
   }
-  const version = await installedVersion();
-  const written = await initProject(root, { name, libEasyVersion: version });
+  const written = await initProject(root, { name, libEasyVersion: libEasyVersion() });
   for (const file of written) {
     printLine(`init: created ${file}`);
   }

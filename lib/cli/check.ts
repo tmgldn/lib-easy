@@ -20,8 +20,6 @@ export async function runCommand(_args: string[]): Promise<number> {
     if (error !== null) {
       failed = true;
       printLine(`FAIL  ${check.name}: ${errorMessage(error)}`);
-    } else if (check.stubbed) {
-      printLine(`STUB  ${check.name}`);
     } else {
       printLine(`PASS  ${check.name}`);
     }

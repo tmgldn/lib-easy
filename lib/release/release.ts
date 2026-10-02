@@ -11,11 +11,7 @@ import { lookup } from "node:dns/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  collectCommitsSinceTag,
-  composeChangelog,
-  renderChangelog,
-} from "../changelog/changelog.ts";
+import { writeChangelogSection } from "../changelog/changelog.ts";
 import { type GitRunner, realGit } from "../git/runner.ts";
 import { ask } from "../util/ask.ts";
 import { capture, runAttached } from "../util/spawn.ts";
@@ -214,13 +210,6 @@ async function writePackageJsonVersion(root: string, next: string): Promise<void
   await writeFile(path, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
-async function writeChangelogSection(root: string, heading: string, git: GitRunner): Promise<void> {
-  const input = await collectCommitsSinceTag(root, git);
-  const changelogPath = join(root, "CHANGELOG.md");
-  const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
-  await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));
-}
-
 /** Plans and (unless dry-run) executes the release; returns a process exit code. */
 export async function runRelease(root: string, options: ReleaseOptions): Promise<number> {
   const log = options.log;
@@ -359,41 +348,28 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     return 0;
   };
 
-  if (
-    (await step("update the version in package.json", async () => {
-      await writePackageJsonVersion(root, next);
-    })) !== 0
-  ) {
-    return 1;
-  }
-  if (
-    (await step("add the release section to CHANGELOG.md", async () => {
-      await writeChangelogSection(root, `## v${next}`, deps.git);
-    })) !== 0
-  ) {
-    return 1;
-  }
-  if (
-    (await step("reinstall dependencies from scratch", async () => {
-      await rm(join(root, "node_modules"), { recursive: true, force: true });
-      return deps.npm(["install", "--engine-strict"]);
-    })) !== 0
-  ) {
-    return 1;
-  }
-  if ((await step("run the build", () => deps.npm(["run", "build"]))) !== 0) {
-    return 1;
-  }
-  if ((await step("run check-build", () => deps.npm(["run", "check-build"]))) !== 0) {
-    return 1;
-  }
-  if (
-    (await step("inject license banners into the build output", async () => {
-      await injectBanners(root, pkg);
-    })) !== 0
-  ) {
-    return 1;
-  }
+  const steps: [description: string, action: () => Promise<number | null | void>][] = [
+    ["update the version in package.json", () => writePackageJsonVersion(root, next)],
+    [
+      "add the release section to CHANGELOG.md",
+      () => writeChangelogSection(root, `## v${next}`, deps.git),
+    ],
+    [
+      "reinstall dependencies from scratch",
+      async () => {
+        await rm(join(root, "node_modules"), { recursive: true, force: true });
+        return deps.npm(["install", "--engine-strict"]);
+      },
+    ],
+    ["run the build", () => deps.npm(["run", "build"])],
+    ["run check-build", () => deps.npm(["run", "check-build"])],
+    [
+      "inject license banners into the build output",
+      async () => {
+        await injectBanners(root, pkg);
+      },
+    ],
+  ];
 
   // Past this point a kill would leave the release half-done, so ignore signals.
   const ignoreSignal = (): void => undefined;
@@ -401,38 +377,36 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   process.on("SIGQUIT", ignoreSignal);
   process.on("SIGTERM", ignoreSignal);
 
-  if (
-    (await step("commit the release", () =>
+  steps.push([
+    "commit the release",
+    () =>
       deps.git
         .run(["add", "-A"], root)
         .then((code) =>
           code === 0 ? deps.git.run(["commit", "-m", `ci: release v${next}`], root) : code,
         ),
-    )) !== 0
-  ) {
-    return 1;
+  ]);
+  steps.push([`tag v${next}`, () => deps.git.run(["tag", "-a", `v${next}`, "-m", next], root)]);
+  if (status.remotes.length > 0) {
+    steps.push([
+      "push commits and tag",
+      () =>
+        deps.git
+          .run(["push"], root)
+          .then((code) => (code === 0 ? deps.git.run(["push", "origin", `v${next}`], root) : code)),
+    ]);
   }
-  if (
-    (await step(`tag v${next}`, () =>
-      deps.git.run(["tag", "-a", `v${next}`, "-m", next], root),
-    )) !== 0
-  ) {
-    return 1;
+  if (!options.noPublish) {
+    steps.push(["npm publish", () => deps.npm(["publish"])]);
   }
-  if (
-    status.remotes.length > 0 &&
-    (await step("push commits and tag", () =>
-      deps.git
-        .run(["push"], root)
-        .then((code) => (code === 0 ? deps.git.run(["push", "origin", `v${next}`], root) : code)),
-    )) !== 0
-  ) {
-    return 1;
+
+  for (const [description, action] of steps) {
+    if ((await step(description, action)) !== 0) {
+      return 1;
+    }
   }
   if (options.noPublish) {
     log("release: npm publish skipped (--no-publish); run it when ready");
-  } else if ((await step("npm publish", () => deps.npm(["publish"]))) !== 0) {
-    return 1;
   }
 
   if (typeof pkg.homepage === "string" && pkg.homepage.startsWith("https://github.com/")) {

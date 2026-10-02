@@ -30,19 +30,19 @@ test("greet", () => {
 });
 `;
 
-async function writeIfMissing(
+/** Writes a file only when it does not exist yet; true when it was created. */
+export async function writeIfMissing(
   root: string,
   relativePath: string,
   content: string,
-  written: string[],
-): Promise<void> {
+): Promise<boolean> {
   const absolute = join(root, relativePath);
   if (existsSync(absolute)) {
-    return;
+    return false;
   }
   await mkdir(dirname(absolute), { recursive: true });
   await writeFile(absolute, content);
-  written.push(relativePath);
+  return true;
 }
 
 function packageJsonContent(options: InitOptions): string {
@@ -80,7 +80,7 @@ const TSCONFIG_CONTENT = `{
 }
 `;
 
-const TSCONFIG_BUILD_CONTENT = `{
+export const TSCONFIG_BUILD_CONTENT = `{
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -128,6 +128,12 @@ export function libEasyRoot(): string {
   }
 }
 
+/** Version of the running lib-easy package itself. */
+export function libEasyVersion(): string {
+  const manifest = readFileSync(join(libEasyRoot(), "package.json"), "utf8");
+  return (JSON.parse(manifest) as { version?: string }).version ?? "0.0.0";
+}
+
 /** Links the running lib-easy (and its @types/node) into a project's node_modules. */
 export async function linkSelfInto(root: string): Promise<void> {
   await mkdir(join(root, "node_modules"), { recursive: true });
@@ -153,15 +159,22 @@ export async function linkSelfInto(root: string): Promise<void> {
  * Returns the list of created files, relative to the root.
  */
 export async function initProject(root: string, options: InitOptions): Promise<string[]> {
+  const files: [relativePath: string, content: string][] = [
+    ["package.json", packageJsonContent(options)],
+    ["tsconfig.json", TSCONFIG_CONTENT],
+    ["tsconfig.build.json", TSCONFIG_BUILD_CONTENT],
+    ["biome.json", BIOME_CONTENT],
+    ["cli/index.ts", CLI_ENTRY],
+    ["lib/index.ts", GREETING],
+    ["lib/cli/run.ts", CLI_RUNNER],
+    ["lib/index.test.ts", TEST_SKELETON],
+    [".gitignore", GITIGNORE],
+  ];
   const written: string[] = [];
-  await writeIfMissing(root, "package.json", packageJsonContent(options), written);
-  await writeIfMissing(root, "tsconfig.json", TSCONFIG_CONTENT, written);
-  await writeIfMissing(root, "tsconfig.build.json", TSCONFIG_BUILD_CONTENT, written);
-  await writeIfMissing(root, "biome.json", BIOME_CONTENT, written);
-  await writeIfMissing(root, "cli/index.ts", CLI_ENTRY, written);
-  await writeIfMissing(root, "lib/index.ts", GREETING, written);
-  await writeIfMissing(root, "lib/cli/run.ts", CLI_RUNNER, written);
-  await writeIfMissing(root, "lib/index.test.ts", TEST_SKELETON, written);
-  await writeIfMissing(root, ".gitignore", GITIGNORE, written);
+  for (const [relativePath, content] of files) {
+    if (await writeIfMissing(root, relativePath, content)) {
+      written.push(relativePath);
+    }
+  }
   return written;
 }

@@ -37,20 +37,17 @@ commands:
              (--dry-run plans only, --no-publish stops before the publish)`;
 
 /** CLI entrypoint: dispatches a command and returns a process exit code. */
-export function run(argv: string[]): Promise<number> {
+export async function run(argv: string[]): Promise<number> {
   const [name, ...args] = argv;
   if (name === undefined || name === "help" || name === "--help" || name === "-h") {
     printLine(usage);
-    if (name === undefined) {
-      return Promise.resolve(1);
-    }
-    return Promise.resolve(0);
+    return name === undefined ? 1 : 0;
   }
   const command = commands[name];
   if (command === undefined) {
     printErrLine(`lib-easy: unknown command "${name}"`);
     printErrLine(usage);
-    return Promise.resolve(1);
+    return 1;
   }
   return command(args);
 }

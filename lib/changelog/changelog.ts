@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { commitMessageProblem, type ParsedCommit, parseCommitMessage } from "../commit/parser.ts";
 import { type GitRunner, realGit } from "../git/runner.ts";
 
@@ -101,20 +104,11 @@ export function composeChangelog(
   const marker = `${headingTitle}\n`;
   const markerIndex = existing.indexOf(marker);
   if (markerIndex >= 0) {
+    // Replace the old section, up to the next "## " heading (or the end).
     const before = existing.slice(0, markerIndex);
-    let afterStart = markerIndex + marker.length;
-    let after = existing.slice(afterStart);
-    const nextHeading = after.indexOf("\n## ");
-    if (nextHeading >= 0) {
-      afterStart = afterStart + nextHeading;
-      after = existing.slice(afterStart);
-    } else {
-      after = "";
-    }
-    if (after !== "") {
-      return `${before}${heading}\n${after}`;
-    }
-    return `${before}${heading}\n`;
+    const nextHeading = existing.indexOf("\n## ", markerIndex + marker.length);
+    const after = nextHeading >= 0 ? existing.slice(nextHeading) : "";
+    return `${before}${heading}\n${after}`;
   }
   const firstLineEnd = existing.indexOf("\n");
   if (existing.startsWith("# ") && firstLineEnd >= 0) {
@@ -125,8 +119,14 @@ export function composeChangelog(
   return `${heading}\n\n${existing}`;
 }
 
-/** Generates the full CHANGELOG.md content for the repo at root. */
-export async function generateChangelog(root: string, git: GitRunner = realGit): Promise<string> {
+/** Updates (or creates) the CHANGELOG.md section for the given heading. */
+export async function writeChangelogSection(
+  root: string,
+  heading: string,
+  git: GitRunner = realGit,
+): Promise<void> {
   const input = await collectCommitsSinceTag(root, git);
-  return composeChangelog(null, renderChangelog(input));
+  const changelogPath = join(root, "CHANGELOG.md");
+  const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
+  await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));
 }

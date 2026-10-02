@@ -7,7 +7,7 @@ export function ask(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     readline.question(endsWithSpace ? prompt : `${prompt} `, (answer) => {
       readline.close();
-      resolve(answer);
+      resolve(answer.trim());
     });
   });
 }

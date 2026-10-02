@@ -1,6 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { libEasyRoot } from "../init/init.ts";
+import { libEasyVersion } from "../init/init.ts";
 import {
   installedLibEasyVersion,
   pendingCodemods,
@@ -8,12 +6,6 @@ import {
   updateDependencyRange,
 } from "../upgrade/codemods.ts";
 import { printLine } from "../util/out.ts";
-
-async function runningVersion(): Promise<string> {
-  const manifest = await readFile(join(libEasyRoot(), "package.json"), "utf8");
-  const parsed = JSON.parse(manifest) as { version?: string };
-  return parsed.version ?? "0.0.0";
-}
 
 /** `lib-easy upgrade`: upgrades the dependency range and runs pending codemods. */
 export async function runCommand(_args: string[]): Promise<number> {
@@ -23,7 +15,7 @@ export async function runCommand(_args: string[]): Promise<number> {
     printLine("upgrade: no lib-easy dependency found in package.json");
     return 1;
   }
-  const latest = await runningVersion();
+  const latest = libEasyVersion();
   const pending = pendingCodemods(installed, latest);
   if (pending.length === 0) {
     printLine(`upgrade: lib-easy ${installed} is up to date, no migrations needed`);

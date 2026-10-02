@@ -40,9 +40,9 @@
   "scripts": {
     "dev": "lib-easy dev",
     "build": "lib-easy build",
-    "check-build": "node --test lib/build/build.test.ts",
+    "check-build": "node --test \"lib/e2e/*.test.ts\"",
     "test": "node --test \"lib/**/*.test.ts\"",
-    "postinstall": "node -e \"import('./lib/bootstrap.ts').catch(() => {})\""
+    "postinstall": "node -e \"require('node:fs').existsSync('lib/bootstrap.ts') && import('./lib/bootstrap.ts')\""
   },
   "dependencies": {
     "@biomejs/biome": "^2.5.15",

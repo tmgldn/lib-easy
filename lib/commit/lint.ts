@@ -34,102 +34,63 @@ const NOUN_PATTERN = /^\p{L}[\p{L}\p{N}]*([ _'-]\p{L}[\p{L}\p{N}]*)*$/u;
 
 const VALID_TYPES_HELP = VALID_COMMIT_TYPES.join(" ");
 
+function fail(message: string, line: number, colStart: number, colEnd: number): LintError[] {
+  return [{ message, line, colStart, colEnd }];
+}
+
 /** Lints a full commit message; an empty result means the message is valid. */
 export function lintCommitMessage(message: string): LintError[] {
   const normalized = message.replace(/\r\n/g, "\n").replace(/\n+$/, "");
   const lines = normalized.split("\n");
   const firstLine = lines[0] ?? "";
   if (firstLine.trim().length === 0) {
-    return [{ message: "commit message is empty", line: 0, colStart: 0, colEnd: 0 }];
+    return fail("commit message is empty", 0, 0, 0);
   }
 
   const match = HEADER_PATTERN.exec(firstLine);
-  if (match === null) {
-    return [
-      {
-        message: "commit does not follow the Conventional Commits standard",
-        line: 0,
-        colStart: 0,
-        colEnd: firstLine.length,
-      },
-    ];
-  }
-  const [full, type = "", scope = "", , colon = "", description = ""] = match;
-
+  const [full = "", type = "", scope = "", , colon = "", description = ""] = match ?? [];
   if (colon === "") {
-    return [
-      {
-        message: "commit does not follow the Conventional Commits standard",
-        line: 0,
-        colStart: 0,
-        colEnd: firstLine.length,
-      },
-    ];
+    return fail("commit does not follow the Conventional Commits standard", 0, 0, firstLine.length);
   }
   if (!VALID_TYPES_SET.has(type)) {
-    return [
-      {
-        message: `commit should start with a valid commit type\n  valid ones:\n    ${VALID_TYPES_HELP}`,
-        line: 0,
-        colStart: 0,
-        colEnd: type.length,
-      },
-    ];
+    return fail(
+      `commit should start with a valid commit type\n  valid ones:\n    ${VALID_TYPES_HELP}`,
+      0,
+      0,
+      type.length,
+    );
   }
   if (scope !== "" && !NOUN_PATTERN.test(scope.slice(1, -1))) {
-    return [
-      {
-        message: "commit message (scope) is not a valid noun",
-        line: 0,
-        colStart: type.length + 1,
-        colEnd: type.length + scope.length - 1,
-      },
-    ];
+    return fail(
+      "commit message (scope) is not a valid noun",
+      0,
+      type.length + 1,
+      type.length + scope.length - 1,
+    );
   }
   if (description.length === 0) {
-    return [
-      {
-        message: "commit message needs a description after the colon",
-        line: 0,
-        colStart: full.length,
-        colEnd: full.length,
-      },
-    ];
+    return fail("commit message needs a description after the colon", 0, full.length, full.length);
   }
   if (description[0] !== " ") {
-    return [
-      {
-        message: "commit message needs a space after the colon",
-        line: 0,
-        colStart: full.length - description.length,
-        colEnd: full.length - description.length,
-      },
-    ];
+    return fail(
+      "commit message needs a space after the colon",
+      0,
+      full.length - description.length,
+      full.length - description.length,
+    );
   }
   if (description[1] === " ") {
-    let numberOfSpaces = 2;
-    while (description[numberOfSpaces] === " ") {
-      numberOfSpaces += 1;
-    }
-    return [
-      {
-        message: "commit message needs only 1 space after the colon",
-        line: 0,
-        colStart: full.length - description.length + 1,
-        colEnd: full.length - description.length + numberOfSpaces,
-      },
-    ];
+    const spaces = /^ +/.exec(description)?.[0].length ?? 2;
+    return fail(
+      "commit message needs only 1 space after the colon",
+      0,
+      full.length - description.length + 1,
+      full.length - description.length + spaces,
+    );
   }
   const secondLine = lines[1] ?? "";
   if (secondLine.length > 0) {
-    return [
-      {
-        message: "line after commit header must be empty",
-        line: 1,
-        colStart: 0,
-        colEnd: secondLine.length,
-      },
-    ];
+    return fail("line after commit header must be empty", 1, 0, secondLine.length);
   }
   return [];
 }

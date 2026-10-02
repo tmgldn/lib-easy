@@ -91,15 +91,10 @@ export async function buildProject(root: string): Promise<BuildResult> {
   const packageName = packageJson.name ?? "";
 
   const cliDir = join(root, "cli");
-  const entries: string[] = [];
-  if (existsSync(cliDir)) {
-    const dirents = await readdir(cliDir, { withFileTypes: true });
-    for (const dirent of dirents) {
-      if (dirent.isFile() && dirent.name.endsWith(".ts")) {
-        entries.push(dirent.name);
-      }
-    }
-  }
+  const dirents = existsSync(cliDir) ? await readdir(cliDir, { withFileTypes: true }) : [];
+  const entries = dirents
+    .filter((dirent) => dirent.isFile() && dirent.name.endsWith(".ts"))
+    .map((dirent) => dirent.name);
 
   const exportsRun = await entrypointsExportingRun(root, entries);
   const bins: string[] = [];

@@ -10,10 +10,7 @@ export interface CapturedResult {
 export interface SpawnOptions {
   cwd?: string;
   env?: Record<string, string | undefined>;
-  stdio?: "inherit" | "pipe" | "ignore";
 }
-
-export type { ChildProcess };
 
 /** Runs a command synchronously and captures stdout/stderr as utf8. */
 export function capture(
@@ -23,9 +20,8 @@ export function capture(
 ): CapturedResult {
   const result = spawnSync(command, args, {
     cwd: options?.cwd,
-    env: options?.env === undefined ? process.env : options.env,
+    env: options?.env ?? process.env,
     encoding: "utf8",
-    stdio: options?.stdio === undefined ? "pipe" : options.stdio,
   });
   return {
     status: result.status,
@@ -35,23 +31,24 @@ export function capture(
   };
 }
 
+function attach(child: ChildProcess): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      resolve(code);
+    });
+  });
+}
+
 /** Runs a command with inherited stdio (interactive or long-running). */
 export function runAttached(
   command: string,
   args: readonly string[],
   options?: SpawnOptions,
 ): Promise<number | null> {
-  return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(command, args, {
-      cwd: options?.cwd,
-      env: options?.env === undefined ? process.env : options.env,
-      stdio: "inherit",
-    });
-    child.on("error", reject);
-    child.on("exit", (code) => {
-      resolve(code);
-    });
-  });
+  return attach(
+    spawn(command, args, { cwd: options?.cwd, env: options?.env ?? process.env, stdio: "inherit" }),
+  );
 }
 
 /**
@@ -59,25 +56,18 @@ export function runAttached(
  * commands whose arguments were shell-escaped by the caller.
  */
 export function runShellAttached(command: string, options?: SpawnOptions): Promise<number | null> {
-  return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(command, {
+  return attach(
+    spawn(command, {
       shell: true,
       cwd: options?.cwd,
-      env: options?.env === undefined ? process.env : options.env,
+      env: options?.env ?? process.env,
       stdio: "inherit",
-    });
-    child.on("error", reject);
-    child.on("exit", (code) => {
-      resolve(code);
-    });
-  });
+    }),
+  );
 }
 
 /** Last lines of captured output, for error messages. */
 export function tail(text: string, maxLines = 20): string {
   const lines = text.split("\n").filter((line) => line.trim() !== "");
-  if (lines.length <= maxLines) {
-    return lines.join("\n");
-  }
   return lines.slice(-maxLines).join("\n");
 }

@@ -104,18 +104,8 @@ export function parseCommitMessage(message: string): ParsedCommit {
 
   // The last paragraph is the footer block when its first line looks like a footer.
   let lastParagraphStart = rest.length;
-  for (let index = rest.length - 1; index >= 0; index -= 1) {
-    const line = rest[index];
-    if (line === undefined) {
-      continue;
-    }
-    if (line.trim() === "") {
-      lastParagraphStart = index + 1;
-      break;
-    }
-    if (index === 0) {
-      lastParagraphStart = 0;
-    }
+  for (let index = rest.length - 1; index >= 0 && (rest[index] ?? "").trim() !== ""; index -= 1) {
+    lastParagraphStart = index;
   }
 
   const footerLines = rest.slice(lastParagraphStart);
@@ -141,17 +131,15 @@ export function parseCommitMessage(message: string): ParsedCommit {
       parsedFooters.push(current);
     }
     bodyLines = rest.slice(0, lastParagraphStart);
-    while (bodyLines.length > 0 && (bodyLines[bodyLines.length - 1] ?? "").trim() === "") {
-      bodyLines = bodyLines.slice(0, -1);
+    while (bodyLines.length > 0 && (bodyLines.at(-1) ?? "").trim() === "") {
+      bodyLines.pop();
     }
   } else {
     bodyLines = rest;
   }
 
-  const body = bodyLines.length > 0 ? bodyLines.join("\n") : null;
-  // The blank separator between header and body is not part of the body.
-  const bodyWithoutSeparator = body === null ? null : body.replace(/^\n+/, "");
-  const finalBody = bodyWithoutSeparator === "" ? null : bodyWithoutSeparator;
+  // The blank separator between the header and the body is not part of the body.
+  const body = bodyLines.join("\n").replace(/^\n+/, "");
   const breakingFooter = parsedFooters.some(
     (footer) => footer.token === "BREAKING CHANGE" || footer.token === "BREAKING-CHANGE",
   );
@@ -161,19 +149,9 @@ export function parseCommitMessage(message: string): ParsedCommit {
     scope,
     breaking: breakingBang || breakingFooter,
     description,
-    body: finalBody,
+    body: body === "" ? null : body,
     footers: parsedFooters,
   };
-}
-
-/** True when the message parses as a valid conventional commit. */
-export function isConventionalCommit(message: string): boolean {
-  try {
-    parseCommitMessage(message);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Human-readable description of why a commit message is invalid, or null when valid. */
