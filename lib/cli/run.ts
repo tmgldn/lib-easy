@@ -1,65 +1,75 @@
 import { errorMessage, printErrLine, printLine } from "../util/out.ts";
+import { processStreams, type Streams } from "../util/streams.ts";
 import { runCommand as build } from "./build.ts";
-import { runCommand as changelog } from "./changelog.ts";
 import { runCommand as check } from "./check.ts";
 import { runCommand as dev } from "./dev.ts";
 import { runCommand as doctor } from "./doctor.ts";
-import { runHook } from "./hook.ts";
 import { runCommand as init } from "./init.ts";
-import { runCommand as publish } from "./publish.ts";
+import { runCommand as prePublish } from "./pre-publish.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
+import { runCommand as version } from "./version.ts";
 
-export type CommandFn = (args: string[]) => Promise<number>;
+type CommandFn = (streams: Streams) => Promise<number>;
+
+/** Prints the usage; the exit code distinguishes `help` from a bare invocation. */
+async function help(streams: Streams): Promise<number> {
+  printLine(usage, streams);
+  return 0;
+}
 
 const commands: Record<string, CommandFn> = {
+  help,
   init,
   check,
-  changelog,
   doctor,
   upgrade,
   build,
   dev,
-  publish,
-  hook: runHook,
+  version,
+  "pre-publish": prePublish,
 };
 
-const usage = `usage: lib-easy <command> [args]
+const usage = `usage: lib-easy <command>
 
 commands:
-  init       initialise a lib project
-  check      run every check (this is the CI)
-  changelog  generate CHANGELOG.md from conventional commits
-  doctor     sanity-check the toolchain state
-  upgrade    upgrade lib-easy and run registered codemods
-  build      build ESM + .d.ts output and CLI bins
-  dev        run tests in watch mode with coverage
-  publish    the release flow: check, sanity, audit, version, tag, publish
-             (--dry-run plans only, --no-publish stops before the publish)`;
+  help        print this usage
+  init        initialise a lib project in the current directory
+  check       run every check (this is the CI)
+  doctor      sanity-check the toolchain state
+  upgrade     upgrade lib-easy and run registered codemods
+  build       build ESM + .d.ts output and CLI bins
+  dev         run tests in watch mode with coverage
+  version     print the running lib-easy version
+  pre-publish run the release flow up to, but not including, npm publish`;
 
 /** CLI entrypoint: dispatches a command and returns a process exit code. */
-export async function run(argv: string[]): Promise<number> {
-  const [name, ...args] = argv;
-  if (name === undefined || name === "help" || name === "--help" || name === "-h") {
-    printLine(usage);
-    return name === undefined ? 1 : 0;
+export async function run(argv: string[], streams: Streams = processStreams): Promise<number> {
+  const [name, ...rest] = argv;
+  if (name === undefined) {
+    printLine(usage, streams);
+    return 1;
   }
   const command = commands[name];
   if (command === undefined) {
-    printErrLine(`lib-easy: unknown command "${name}"`);
-    printErrLine(usage);
+    printErrLine(`lib-easy: unknown command "${name}"`, streams);
+    printErrLine(usage, streams);
     return 1;
   }
-  return command(args);
+  if (rest.length > 0) {
+    printErrLine(`lib-easy: "${name}" takes no arguments`, streams);
+    return 1;
+  }
+  return command(streams);
 }
 
 // Development entrypoint: `node lib/cli/run.ts <command>` runs without a built bin.
 if (import.meta.main === true) {
-  run(process.argv.slice(2)).then(
+  run(process.argv.slice(2), processStreams).then(
     (code) => {
       process.exitCode = code;
     },
     (error: unknown) => {
-      printErrLine(`lib-easy: ${errorMessage(error)}`);
+      printErrLine(`lib-easy: ${errorMessage(error)}`, processStreams);
       process.exitCode = 1;
     },
   );

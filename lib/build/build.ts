@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { API } from "typescript/unstable/sync";
 import { tscBin } from "../util/bins.ts";
 import { capture, tail } from "../util/spawn.ts";
+import { withSourceFiles } from "../util/tsc.ts";
 
 export interface BuildResult {
   /** Compiled output directory, relative to the root. */
@@ -47,24 +47,22 @@ async function entrypointsExportingRun(
   if (entries.length === 0) {
     return result;
   }
-  const api = new API();
-  try {
-    const config = join(root, "tsconfig.json");
-    const snapshot = api.updateSnapshot({ openProjects: [config] });
-    const project = snapshot.getProject(config);
-    if (project === undefined) {
-      throw new Error("could not open tsconfig.json with the TypeScript compiler API");
-    }
-    for (const entry of entries) {
-      const sourceFile = project.program.getSourceFile(join(root, "cli", entry));
-      const symbol =
-        sourceFile === undefined ? undefined : project.checker.getSymbolAtLocation(sourceFile);
-      const exportsRun = symbol !== undefined && symbol.getExports().has("run" as never);
-      result.set(entry, exportsRun);
-    }
-  } finally {
-    api.close();
-  }
+  const paths = entries.map((entry) => join(root, "cli", entry));
+  await withSourceFiles(
+    paths,
+    (ts) => {
+      for (const [index, entry] of entries.entries()) {
+        const sourceFile = ts.project(paths[index] ?? "").program.getSourceFile(paths[index] ?? "");
+        const symbol =
+          sourceFile === undefined
+            ? undefined
+            : ts.project(paths[index] ?? "").checker.getSymbolAtLocation(sourceFile);
+        const exportsRun = symbol !== undefined && symbol.getExports().has("run" as never);
+        result.set(entry, exportsRun);
+      }
+    },
+    join(root, "tsconfig.json"),
+  );
   return result;
 }
 

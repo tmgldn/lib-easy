@@ -53,9 +53,12 @@ function checkBuildMessage(checkBuild: unknown): string {
   return 'check-build is still the "exit 1" tripwire; implement a project-specific check';
 }
 
-function hooksMessage(hooksPath: string | null, hooksInstalled: boolean): string {
+function hooksMessage(hooksPath: string | null, hooksInstalled: boolean, self: boolean): string {
   if (hooksInstalled) {
     return `core.hooksPath points at ${HOOKS_DIR} with generated hooks`;
+  }
+  if (self) {
+    return "this is the lib-easy package itself; it develops from source without hooks";
   }
   if (hooksPath === null) {
     return "core.hooksPath is not set; run `lib-easy init` or reinstall hooks";
@@ -107,8 +110,8 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
     hooksPath === HOOKS_DIR && HOOK_NAMES.every((name) => existsSync(join(root, HOOKS_DIR, name)));
   findings.push({
     name: "git hooks",
-    ok: hooksInstalled,
-    message: hooksMessage(hooksPath, hooksInstalled),
+    ok: hooksInstalled || self,
+    message: hooksMessage(hooksPath, hooksInstalled, self),
   });
 
   const installed = await installedLibEasyVersion(root);

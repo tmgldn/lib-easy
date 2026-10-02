@@ -1,9 +1,10 @@
 /**
- * The release flow, absorbing pub-time: preconditions (main, clean, level
- * with remote), package.json sanity checks, `npm audit`, semantic-release
- * style version inference from the npm registry and conventional commits, an
- * interactive confirmation, then version bump, changelog, clean reinstall,
- * build, check-build, tag, push and `npm publish`. `--dry-run` plans the
+ * The release flow behind `lib-easy pre-publish`: preconditions (main, clean,
+ * level with remote), package.json sanity checks, `npm audit`,
+ * semantic-release style version inference from the npm registry and
+ * conventional commits, an interactive confirmation, then version bump,
+ * changelog, clean reinstall, build, check-build, license banners, commit,
+ * tag and push. `npm publish` is left to the user. `dryRun` plans the
  * release without touching anything.
  */
 
@@ -12,9 +13,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeChangelogSection } from "../changelog/changelog.ts";
-import { type GitRunner, realGit } from "../git/runner.ts";
 import { ask } from "../util/ask.ts";
+import { readJson, writeJson } from "../util/json.ts";
 import { capture, runAttached } from "../util/spawn.ts";
+import { processStreams, type Streams } from "../util/streams.ts";
 import {
   buildRelease,
   getCommitsSinceLastTag,
@@ -40,18 +42,13 @@ export interface ReleaseDeps {
   npm: (args: readonly string[]) => Promise<number | null>;
   /** Asks the user for confirmation; resolvable with anything. */
   ask: (prompt: string) => Promise<string>;
-  /**
-   * The git surface the release flow talks to. Injectable so tests can run
-   * the flow against an in-memory repository.
-   */
-  git: GitRunner;
 }
 
 export interface ReleaseOptions {
   dryRun: boolean;
-  /** Prepare everything (version, changelog, build, tag) but skip `npm publish`. */
-  noPublish: boolean;
   log: (message: string) => void;
+  /** The console the release talks to; the default is the process one. */
+  streams?: Streams;
   deps?: Partial<ReleaseDeps>;
 }
 
@@ -92,8 +89,8 @@ export async function resolvePublishedVersion(
 }
 
 /** Fails unless `npm audit` exits cleanly. */
-export async function npmAudit(root: string): Promise<void> {
-  const code = await runAttached("npm", ["audit"], { cwd: root });
+export async function npmAudit(root: string, streams: Streams = processStreams): Promise<void> {
+  const code = await runAttached("npm", ["audit"], { cwd: root, streams });
   if (code !== 0) {
     throw new Error("npm audit reported problems");
   }
@@ -108,8 +105,10 @@ interface GitStatus {
   remotes: string[];
 }
 
-function readGitStatus(root: string, git: GitRunner): GitStatus {
-  const status = git.capture(["--no-optional-locks", "status", "--porcelain=2", "--branch"], root);
+function readGitStatus(root: string): GitStatus {
+  const status = capture("git", ["--no-optional-locks", "status", "--porcelain=2", "--branch"], {
+    cwd: root,
+  });
   if (status.status !== 0) {
     throw new Error("not a git repository (or git failed)");
   }
@@ -134,8 +133,7 @@ function readGitStatus(root: string, git: GitRunner): GitStatus {
       clean = false;
     }
   }
-  const remotes = git
-    .capture(["remote"], root)
+  const remotes = capture("git", ["remote"], { cwd: root })
     .stdout.split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
@@ -205,20 +203,20 @@ export async function injectBanners(root: string, pkg: PackageJsonLike): Promise
 
 async function writePackageJsonVersion(root: string, next: string): Promise<void> {
   const path = join(root, "package.json");
-  const pkg = JSON.parse(await readFile(path, "utf8")) as PackageJsonLike & Record<string, unknown>;
+  const pkg = await readJson<PackageJsonLike & Record<string, unknown>>(path);
   pkg.version = next;
-  await writeFile(path, `${JSON.stringify(pkg, null, 2)}\n`);
+  await writeJson(path, pkg);
 }
 
 /** Plans and (unless dry-run) executes the release; returns a process exit code. */
 export async function runRelease(root: string, options: ReleaseOptions): Promise<number> {
   const log = options.log;
+  const streams = options.streams ?? processStreams;
   const deps: ReleaseDeps = {
     resolvePublishedVersion,
-    audit: npmAudit,
-    npm: (args) => runAttached("npm", args, { cwd: root }),
-    ask,
-    git: realGit,
+    audit: (root) => npmAudit(root, streams),
+    npm: (args) => runAttached("npm", args, { cwd: root, streams }),
+    ask: (prompt) => ask(prompt, streams),
     ...options.deps,
   };
 
@@ -231,10 +229,10 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     log("release: must be run from a package root (package.json not found)");
     return 1;
   }
-  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as PackageJsonLike;
+  const pkg = await readJson<PackageJsonLike>(join(root, "package.json"));
   let status: GitStatus;
   try {
-    status = readGitStatus(root, deps.git);
+    status = readGitStatus(root);
   } catch (error) {
     log(`release: ${error instanceof Error ? error.message : "git failed"}`);
     return 1;
@@ -258,7 +256,10 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     }
     if (!options.dryRun) {
       log("release: fetching remotes");
-      const fetch = await deps.git.run(["fetch", "--all", "--prune"], root);
+      const fetch = await runAttached("git", ["fetch", "--all", "--prune"], {
+        cwd: root,
+        streams,
+      });
       if (fetch !== 0) {
         log("release: git fetch failed");
         return 1;
@@ -301,7 +302,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const prev = published.version ?? NEW_VERSION;
   let commits: Awaited<ReturnType<typeof getCommitsSinceLastTag>>;
   try {
-    commits = await getCommitsSinceLastTag(root, deps.git);
+    commits = await getCommitsSinceLastTag(root);
   } catch (error) {
     log(`release: ${error instanceof Error ? error.message : "git log failed"}`);
     return 1;
@@ -350,10 +351,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
 
   const steps: [description: string, action: () => Promise<number | null | void>][] = [
     ["update the version in package.json", () => writePackageJsonVersion(root, next)],
-    [
-      "add the release section to CHANGELOG.md",
-      () => writeChangelogSection(root, `## v${next}`, deps.git),
-    ],
+    ["add the release section to CHANGELOG.md", () => writeChangelogSection(root, `## v${next}`)],
     [
       "reinstall dependencies from scratch",
       async () => {
@@ -371,7 +369,9 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     ],
   ];
 
-  // Past this point a kill would leave the release half-done, so ignore signals.
+  // Past this point a kill would leave the release half-done, so ignore signals
+  // while the steps run; the handlers are removed again so scripted calls in
+  // one process do not accumulate listeners.
   const ignoreSignal = (): void => undefined;
   process.on("SIGINT", ignoreSignal);
   process.on("SIGQUIT", ignoreSignal);
@@ -380,34 +380,43 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   steps.push([
     "commit the release",
     () =>
-      deps.git
-        .run(["add", "-A"], root)
-        .then((code) =>
-          code === 0 ? deps.git.run(["commit", "-m", `ci: release v${next}`], root) : code,
-        ),
+      runAttached("git", ["add", "-A"], { cwd: root, streams }).then((code) =>
+        code === 0
+          ? runAttached("git", ["commit", "-m", `ci: release v${next}`], {
+              cwd: root,
+              streams,
+            })
+          : code,
+      ),
   ]);
-  steps.push([`tag v${next}`, () => deps.git.run(["tag", "-a", `v${next}`, "-m", next], root)]);
+  steps.push([
+    `tag v${next}`,
+    () => runAttached("git", ["tag", "-a", `v${next}`, "-m", next], { cwd: root, streams }),
+  ]);
   if (status.remotes.length > 0) {
     steps.push([
       "push commits and tag",
       () =>
-        deps.git
-          .run(["push"], root)
-          .then((code) => (code === 0 ? deps.git.run(["push", "origin", `v${next}`], root) : code)),
+        runAttached("git", ["push"], { cwd: root, streams }).then((code) =>
+          code === 0
+            ? runAttached("git", ["push", "origin", `v${next}`], { cwd: root, streams })
+            : code,
+        ),
     ]);
   }
-  if (!options.noPublish) {
-    steps.push(["npm publish", () => deps.npm(["publish"])]);
-  }
 
-  for (const [description, action] of steps) {
-    if ((await step(description, action)) !== 0) {
-      return 1;
+  try {
+    for (const [description, action] of steps) {
+      if ((await step(description, action)) !== 0) {
+        return 1;
+      }
     }
+  } finally {
+    process.removeListener("SIGINT", ignoreSignal);
+    process.removeListener("SIGQUIT", ignoreSignal);
+    process.removeListener("SIGTERM", ignoreSignal);
   }
-  if (options.noPublish) {
-    log("release: npm publish skipped (--no-publish); run it when ready");
-  }
+  log("release: run npm publish when ready");
 
   if (typeof pkg.homepage === "string" && pkg.homepage.startsWith("https://github.com/")) {
     log("release: prefilled GitHub release link:");

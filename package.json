@@ -38,11 +38,11 @@
     "release"
   ],
   "scripts": {
-    "dev": "lib-easy dev",
-    "build": "lib-easy build",
-    "check-build": "node --test \"lib/e2e/*.test.ts\"",
-    "test": "node --test \"lib/**/*.test.ts\"",
-    "postinstall": "node -e \"require('node:fs').existsSync('lib/bootstrap.ts') && import('./lib/bootstrap.ts')\""
+    "dev": "node --test --watch --experimental-test-coverage \"lib/**/*.test.ts\"",
+    "build": "node lib/cli/run.ts build",
+    "pre-publish": "node lib/cli/run.ts pre-publish",
+    "check-build": "node lib/e2e/gate.ts",
+    "test": "node --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
     "@biomejs/biome": "^2.5.15",

@@ -1,11 +1,13 @@
 /**
  * Release data from conventional commits, absorbing pub-time: commits since the
  * last `v#.#.#` tag are classified as major/minor/patch, and the highest
- * classification decides the version increment.
+ * classification decides the version increment. The git surface is one
+ * collector — `tag --list v*` plus a single log format — shared with the
+ * changelog; everything runs through the spawn seam.
  */
 
-import { commitMessageProblem, parseCommitMessage } from "../commit/parser.ts";
-import { type GitRunner, realGit } from "../git/runner.ts";
+import { parseCommitMessage } from "../commit/commit.ts";
+import { capture } from "../util/spawn.ts";
 import {
   isFirstBefore,
   nextVersion,
@@ -16,6 +18,11 @@ import {
 } from "./version.ts";
 
 export type CommitSemver = "major" | "minor" | "patch" | "unknown";
+
+export interface GitLogCommit {
+  hash: string;
+  message: string;
+}
 
 export interface ReleaseCommit {
   hash: string;
@@ -48,47 +55,60 @@ export function latestVersionTag(tags: string[]): Version | null {
 }
 
 function classify(message: string): CommitSemver {
-  if (commitMessageProblem(message) !== null) {
+  const { commit, problems } = parseCommitMessage(message);
+  if (commit === null || problems.length > 0) {
     return "unknown";
   }
-  const parsed = parseCommitMessage(message);
-  if (parsed.breaking) {
+  if (commit.breaking) {
     return "major";
   }
-  if (parsed.type === "feat") {
+  if (commit.type === "feat") {
     return "minor";
   }
   return "patch";
 }
 
-/** All commits since the last `v#.#.#` tag (all commits when there is no tag). */
-export async function getCommitsSinceLastTag(
+/**
+ * The one "commits since" collector: every commit since the last `v#.#.#`
+ * tag (all commits when there is no tag), with full messages, newest first.
+ * The changelog and the release classification both render from this.
+ */
+export async function commitsSinceLastTag(
   root: string,
-  git: GitRunner = realGit,
-): Promise<ReleaseCommit[]> {
-  const tags = git.capture(["tag", "--list", "v*"], root);
+): Promise<{ tag: string | null; commits: GitLogCommit[] }> {
+  const tags = capture("git", ["tag", "--list", "v*"], { cwd: root });
   if (tags.status !== 0) {
     throw new Error(`git tag failed: ${tags.stderr}`);
   }
   const latest = latestVersionTag(tags.stdout.split("\n"));
   const range = latest === null ? [] : [`v${versionToString(latest)}..HEAD`];
-  const log = git.capture(["--no-pager", "log", "--pretty=format:%H%x1f%B%x1e", ...range], root);
+  const log = capture("git", ["--no-pager", "log", "--pretty=format:%H%x1f%B%x1e", ...range], {
+    cwd: root,
+  });
   if (log.status !== 0) {
     throw new Error(`git log failed: ${log.stderr}`);
   }
-  const commits: ReleaseCommit[] = [];
+  const commits: GitLogCommit[] = [];
   for (const record of log.stdout.split("\x1e")) {
     const trimmed = record.trim();
     if (trimmed === "") {
       continue;
     }
     const separator = trimmed.indexOf("\x1f");
-    const hash = separator === -1 ? trimmed : (trimmed.slice(0, separator) ?? "");
-    const message = separator === -1 ? "" : (trimmed.slice(separator + 1) ?? "");
-    const header = message.split("\n")[0] ?? message;
-    commits.push({ hash, message: header, semver: classify(message) });
+    const hash = separator === -1 ? trimmed : trimmed.slice(0, separator);
+    const message = separator === -1 ? "" : trimmed.slice(separator + 1);
+    commits.push({ hash, message });
   }
-  return commits;
+  return { tag: latest === null ? null : `v${versionToString(latest)}`, commits };
+}
+
+/** The commits since the last `v#.#.#` tag, classified for the release. */
+export async function getCommitsSinceLastTag(root: string): Promise<ReleaseCommit[]> {
+  const { commits } = await commitsSinceLastTag(root);
+  return commits.map(({ hash, message }) => {
+    const header = message.split("\n")[0] ?? message;
+    return { hash, message: header, semver: classify(message) };
+  });
 }
 
 /** Builds the release data: the classification, the increment and the next version. */

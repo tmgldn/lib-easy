@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { commitMessageProblem, type ParsedCommit, parseCommitMessage } from "../commit/parser.ts";
-import { type GitRunner, realGit } from "../git/runner.ts";
+import { type ParsedCommit, parseCommitMessage } from "../commit/commit.ts";
+import { commitsSinceLastTag } from "../release/conventional.ts";
 
 export interface ChangelogEntry {
   commit: ParsedCommit;
@@ -15,30 +15,16 @@ export interface ChangelogInput {
   entries: ChangelogEntry[];
 }
 
-/** Collects commit messages since the last reachable tag. */
-export async function collectCommitsSinceTag(
-  root: string,
-  git: GitRunner = realGit,
-): Promise<ChangelogInput> {
-  const describe = git.capture(["describe", "--tags", "--abbrev=0"], root);
-  const tag = describe.status === 0 ? describe.stdout.trim() : null;
-  const range = tag === null ? ["HEAD"] : [`${tag}..HEAD`];
-  const log = git.capture(["log", "--pretty=format:%B%x01", ...range], root);
-  if (log.status !== 0) {
-    throw new Error(`git log failed: ${log.stderr}`);
-  }
-  const messages = log.stdout
-    .split("\x01")
-    .map((message) => message.trim())
-    .filter((message) => message !== "");
+/** Collects conventional commits since the last `v#.#.#` tag. */
+export async function collectCommitsSinceTag(root: string): Promise<ChangelogInput> {
+  const { tag, commits } = await commitsSinceLastTag(root);
   const entries: ChangelogEntry[] = [];
-  for (const message of messages) {
-    const problem = commitMessageProblem(message);
-    if (problem !== null) {
-      // Non-conventional commits (e.g. merges) are skipped, not fatal.
+  for (const { message } of commits) {
+    const { commit, problems } = parseCommitMessage(message);
+    // Non-conventional commits (e.g. merges) are skipped, not fatal.
+    if (commit === null || problems.length > 0) {
       continue;
     }
-    const commit = parseCommitMessage(message);
     let breakingReason: string | null = null;
     if (commit.breaking) {
       const footer = commit.footers.find(
@@ -120,12 +106,8 @@ export function composeChangelog(
 }
 
 /** Updates (or creates) the CHANGELOG.md section for the given heading. */
-export async function writeChangelogSection(
-  root: string,
-  heading: string,
-  git: GitRunner = realGit,
-): Promise<void> {
-  const input = await collectCommitsSinceTag(root, git);
+export async function writeChangelogSection(root: string, heading: string): Promise<void> {
+  const input = await collectCommitsSinceTag(root);
   const changelogPath = join(root, "CHANGELOG.md");
   const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
   await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));

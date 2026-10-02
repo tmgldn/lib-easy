@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TSCONFIG_BUILD_CONTENT, writeIfMissing } from "../init/init.ts";
+import { readJson, writeJson } from "../util/json.ts";
 
 /**
  * Codemod registry, keyed on the version a migration upgrades TO.
@@ -55,10 +55,10 @@ export async function installedLibEasyVersion(root: string): Promise<string | nu
   if (!existsSync(manifest)) {
     return null;
   }
-  const parsed = JSON.parse(await readFile(manifest, "utf8")) as {
+  const parsed = await readJson<{
     devDependencies?: Record<string, string>;
     dependencies?: Record<string, string>;
-  };
+  }>(manifest);
   const range = parsed.devDependencies?.["lib-easy"] ?? parsed.dependencies?.["lib-easy"];
   if (range === undefined) {
     return null;
@@ -86,14 +86,14 @@ export async function updateDependencyRange(root: string, version: string): Prom
   if (!existsSync(manifest)) {
     return false;
   }
-  const parsed = JSON.parse(await readFile(manifest, "utf8")) as {
+  const parsed = await readJson<{
     devDependencies?: Record<string, string>;
     dependencies?: Record<string, string>;
-  };
+  }>(manifest);
   for (const group of [parsed.devDependencies, parsed.dependencies]) {
     if (group?.["lib-easy"] !== undefined) {
       group["lib-easy"] = `^${version}`;
-      await writeFile(manifest, `${JSON.stringify(parsed, null, 2)}\n`);
+      await writeJson(manifest, parsed);
       return true;
     }
   }

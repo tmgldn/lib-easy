@@ -1,22 +1,47 @@
 /**
  * The mock package sandbox: in-memory git and npm doubles for hermetic
- * release-flow tests. `MockGit` implements just the git surface lib-easy
- * talks to (`status --porcelain=2 --branch`, `remote`, `tag`, `log`,
- * `describe`, `fetch`, `add`, `commit`, `push`) and is scriptable to force
- * scenarios that are awkward to stage against a real repository: dirty trees,
- * ahead/behind counts, missing upstreams, detached heads, failed pushes and
- * tag collisions. `MockNpm` is a fake registry behind the `ReleaseDeps` seam,
- * backed by a local version store: `npm show` answers from the store, publish
- * records the tarball and bumps it, and audit is scriptable clean or
- * vulnerable.
+ * e2e tests, processing every git/npm argv inside the test process through
+ * the spawn seam. `MockGit` implements exactly the git surface lib-easy
+ * emits (porcelain v2 branch headers, the `%H%x1f%B%x1e` log format, tag
+ * ranges, config, staged diffs) and is scriptable for dirty trees,
+ * ahead/behind counts, missing upstreams, detached heads, failed fetches,
+ * failed tags and logs, failed pushes and tag collisions. `MockNpm` is a fake
+ * registry: `npm show` answers from a local version store, `npm publish`
+ * records the tarball and bumps the store, and audit/check-build are
+ * scriptable. `ProcessRouter` is the spawn-seam executor wiring both into
+ * `useProcessExecutor`, passing everything else (tsc, biome, node) through to
+ * the real child_process. Unknown git/npm argv forms throw, so the mocks can
+ * never silently drift from what lib actually emits.
  */
 
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type GitRunner } from "../git/runner.ts";
-import { type CapturedResult } from "../util/spawn.ts";
-import { type PublishedVersion } from "./release.ts";
-import { parseVersion } from "./version.ts";
+import { buildProject } from "../build/build.ts";
+import { linkSelfInto } from "../init/init.ts";
+import { readJson } from "../util/json.ts";
+import {
+  type CapturedResult,
+  type ProcessExecutor,
+  realCapture,
+  realRunAttached,
+  realRunShellAttached,
+  type SpawnOptions,
+} from "../util/spawn.ts";
+
+function ok(stdout: string): CapturedResult {
+  return { status: 0, stdout, stderr: "" };
+}
+
+function fail(status: number, stderr: string): CapturedResult {
+  return { status, stdout: "", stderr };
+}
+
+function unsupportedGit(argv: readonly string[]): never {
+  throw new Error(`mock git: unsupported argv: git ${argv.join(" ")}`);
+}
+
+function unsupportedNpm(argv: readonly string[]): never {
+  throw new Error(`mock npm: unsupported argv: npm ${argv.join(" ")}`);
+}
 
 export interface MockGitScript {
   /** The checked-out branch; main is what the release flow expects. */
@@ -29,9 +54,19 @@ export interface MockGitScript {
   behind?: number;
   dirty?: boolean;
   detachedHead?: boolean;
+  /** `core.hooksPath`, as `git config` would answer it. */
+  hooksPath?: string | null;
+  /** Files staged in the index, as `git diff --name-only --cached` lists them. */
+  stagedFiles?: string[];
   /** Makes every command fail like git outside a repository. */
   notARepo?: boolean;
   fetchFails?: boolean;
+  /** Makes `git log` answer non-zero, for the release flow's log failure path. */
+  logFails?: boolean;
+  /** Makes `git tag` answer non-zero, for the release flow's tag failure path. */
+  tagFails?: boolean;
+  /** Makes `git add` answer non-zero, for the release flow's commit step. */
+  addFails?: boolean;
   /** How many pushes fail before one succeeds. */
   pushesToFail?: number;
   /** Seed commit messages, oldest first. */
@@ -47,25 +82,25 @@ export interface MockCommit {
 
 const GLOBAL_FLAGS = new Set(["--no-optional-locks", "--no-pager"]);
 
-function ok(stdout: string): CapturedResult {
-  return { status: 0, stdout, stderr: "" };
-}
-
-function fail(status: number, stderr: string): CapturedResult {
-  return { status, stdout: "", stderr };
-}
-
-/** An in-memory git repository implementing the GitRunner seam. */
-export class MockGit implements GitRunner {
-  readonly branch: string;
+/** An in-memory git repository processing the argv lib-easy emits. */
+export class MockGit {
+  /** The checked-out branch; mutable so scripted scenarios can move off main. */
+  branch: string;
   readonly remotes: string[];
   upstream: string | null;
   ahead: number;
   behind: number;
   dirty: boolean;
   readonly detachedHead: boolean;
+  /** `core.hooksPath` for `git config`, or null when unset. */
+  hooksPath: string | null;
+  /** The staged index, answered by `git diff --name-only --cached`. */
+  stagedFiles: string[];
   notARepo: boolean;
   fetchFails: boolean;
+  logFails: boolean;
+  tagFails: boolean;
+  addFails: boolean;
   pushesToFail: number;
   /** All commits, oldest first. */
   readonly commits: MockCommit[] = [];
@@ -75,6 +110,8 @@ export class MockGit implements GitRunner {
   readonly pushedTags: string[] = [];
   /** Every git invocation, for asserting the exact git traffic. */
   readonly calls: string[][] = [];
+  /** Every shell pipeline git invocation (`git add <paths>`). */
+  readonly shellCalls: string[][] = [];
   private readonly tagHeads = new Map<string, string>();
   private counter = 0;
 
@@ -82,17 +119,22 @@ export class MockGit implements GitRunner {
     this.branch = script.branch ?? "main";
     this.remotes = [...(script.remotes ?? [])];
     this.upstream =
-      script.upstream !== undefined
-        ? script.upstream
-        : this.remotes.length > 0
+      script.upstream === undefined
+        ? this.remotes.length > 0
           ? `${this.remotes[0]}/${this.branch}`
-          : null;
+          : null
+        : script.upstream;
     this.ahead = script.ahead ?? 0;
     this.behind = script.behind ?? 0;
     this.dirty = script.dirty ?? false;
     this.detachedHead = script.detachedHead ?? false;
+    this.hooksPath = script.hooksPath ?? null;
+    this.stagedFiles = [...(script.stagedFiles ?? [])];
     this.notARepo = script.notARepo ?? false;
     this.fetchFails = script.fetchFails ?? false;
+    this.logFails = script.logFails ?? false;
+    this.tagFails = script.tagFails ?? false;
+    this.addFails = script.addFails ?? false;
     this.pushesToFail = script.pushesToFail ?? 0;
     for (const message of script.commits ?? []) {
       this.commit(message);
@@ -110,7 +152,7 @@ export class MockGit implements GitRunner {
     return hash;
   }
 
-  /** Creates a tag at the current head; throws on collision, like `git tag`. */
+  /** Creates a tag at the current head; records a collision like `git tag`. */
   createTag(name: string): void {
     if (this.tags.includes(name)) {
       throw new Error(`fatal: tag '${name}' already exists`);
@@ -122,15 +164,45 @@ export class MockGit implements GitRunner {
     }
   }
 
-  capture(args: readonly string[], _cwd: string): CapturedResult {
+  /** Records `git add <paths>` from a shell pipeline into the staged index. */
+  shellAdd(paths: readonly string[]): void {
+    for (const path of paths) {
+      if (!this.stagedFiles.includes(path)) {
+        this.stagedFiles.push(path);
+      }
+    }
+    this.dirty = false;
+  }
+
+  private record(args: readonly string[]): void {
     this.calls.push([...args]);
+  }
+
+  capture(args: readonly string[], _cwd: string): CapturedResult {
+    this.record(args);
     return this.respond(args);
   }
 
   run(args: readonly string[], _cwd: string): Promise<number | null> {
-    this.calls.push([...args]);
+    this.record(args);
     return Promise.resolve(this.respond(args).status);
   }
+
+  private readonly handlers: Record<
+    string,
+    (operands: string[], rest: readonly string[]) => CapturedResult
+  > = {
+    status: () => this.statusResult(),
+    remote: () => ok(this.remotes.join("\n")),
+    config: (operands) => this.configResult(operands),
+    diff: (operands) => this.diffResult(operands),
+    tag: (operands) => this.tagResult(operands),
+    log: (_operands, rest) => this.logResult(rest),
+    fetch: () => (this.fetchFails ? fail(1, "mock git: fetch failed") : ok("")),
+    add: (operands) => this.addResult(operands),
+    commit: (operands) => this.commitResult(operands),
+    push: (operands) => this.pushResult(operands),
+  };
 
   private respond(args: readonly string[]): CapturedResult {
     if (this.notARepo) {
@@ -138,29 +210,11 @@ export class MockGit implements GitRunner {
     }
     const rest = args.filter((arg) => !GLOBAL_FLAGS.has(arg));
     const [command = "", ...operands] = rest;
-    switch (command) {
-      case "status":
-        return this.statusResult();
-      case "remote":
-        return ok(this.remotes.join("\n"));
-      case "tag":
-        return this.tagResult(operands);
-      case "log":
-        return this.logResult(rest);
-      case "describe":
-        return this.describeResult();
-      case "fetch":
-        return this.fetchFails ? fail(1, "mock git: fetch failed") : ok("");
-      case "add":
-        this.dirty = false;
-        return ok("");
-      case "commit":
-        return this.commitResult(operands);
-      case "push":
-        return this.pushResult(operands);
-      default:
-        return fail(1, `mock git: unsupported command: ${command}`);
+    const handler = this.handlers[command];
+    if (handler === undefined) {
+      unsupportedGit(args);
     }
+    return handler(operands, rest);
   }
 
   private statusResult(): CapturedResult {
@@ -179,8 +233,37 @@ export class MockGit implements GitRunner {
     return ok(lines.join("\n"));
   }
 
+  private configResult(operands: string[]): CapturedResult {
+    if (operands[0] === "--unset" && operands[1] === "core.hooksPath") {
+      this.hooksPath = null;
+      return ok("");
+    }
+    if (operands[0] !== "core.hooksPath") {
+      unsupportedGit(["config", ...operands]);
+    }
+    if (operands.length === 1) {
+      return this.hooksPath === null ? fail(1, "") : ok(`${this.hooksPath}\n`);
+    }
+    if (operands.length === 2) {
+      this.hooksPath = operands[1] ?? "";
+      return ok("");
+    }
+    unsupportedGit(["config", ...operands]);
+  }
+
+  private diffResult(operands: string[]): CapturedResult {
+    const expected = ["--diff-filter=ACM", "--name-only", "--cached"];
+    if (operands.length !== expected.length || operands.some((arg, i) => arg !== expected[i])) {
+      unsupportedGit(["diff", ...operands]);
+    }
+    return ok(this.stagedFiles.join("\n"));
+  }
+
   private tagResult(operands: string[]): CapturedResult {
     if (operands[0] === "--list") {
+      if (this.tagFails) {
+        return fail(1, "mock git: tag failed");
+      }
       const pattern = operands[1] ?? "*";
       const prefix = pattern.endsWith("*") === true ? pattern.slice(0, -1) : null;
       const listed = this.tags.filter((tag) =>
@@ -197,13 +280,16 @@ export class MockGit implements GitRunner {
         return fail(128, error instanceof Error ? error.message : "tag failed");
       }
     }
-    return fail(1, "mock git: unsupported tag operands");
+    unsupportedGit(["tag", ...operands]);
   }
 
   private logResult(rest: readonly string[]): CapturedResult {
     const format = rest.find((arg) => arg.startsWith("--pretty=format:"));
     if (format === undefined) {
-      return fail(1, "mock git: log needs --pretty=format");
+      unsupportedGit(rest);
+    }
+    if (this.logFails) {
+      return fail(1, "mock git: log failed");
     }
     const ranges = rest.slice(1).filter((arg) => !arg.startsWith("--"));
     const range = ranges[0] ?? "HEAD";
@@ -223,22 +309,25 @@ export class MockGit implements GitRunner {
           .replaceAll("%H", commit.hash)
           .replaceAll("%B", `${commit.message}\n`)
           .replaceAll("%x1f", "\x1f")
-          .replaceAll("%x1e", "\x1e")
-          .replaceAll("%x01", "\x01"),
+          .replaceAll("%x1e", "\x1e"),
       );
     return ok(records.join("\n"));
   }
 
-  private describeResult(): CapturedResult {
-    const latest = this.tags.at(-1);
-    return latest === undefined
-      ? fail(128, "fatal: No names found, cannot describe anything.")
-      : ok(latest);
+  private addResult(operands: string[]): CapturedResult {
+    if (operands.length !== 1 || operands[0] !== "-A") {
+      unsupportedGit(["add", ...operands]);
+    }
+    if (this.addFails) {
+      return fail(1, "mock git: add failed");
+    }
+    this.dirty = false;
+    return ok("");
   }
 
   private commitResult(operands: string[]): CapturedResult {
     if (operands[0] !== "-m") {
-      return fail(1, "mock git: commit needs -m");
+      unsupportedGit(["commit", ...operands]);
     }
     this.commit(operands[1] ?? "");
     if (this.upstream !== null) {
@@ -265,8 +354,6 @@ export class MockGit implements GitRunner {
 export interface MockNpmScript {
   /** Registry state at the start: package name to latest published version. */
   publishedVersions?: Record<string, string>;
-  /** Makes `npm publish` fail without recording anything. */
-  failPublish?: boolean;
   /** Makes the audit step report problems. */
   auditVulnerable?: boolean;
 }
@@ -276,75 +363,227 @@ export interface MockPublish {
   version: string;
 }
 
-/**
- * The complete dependency surface `MockNpm.deps` returns; assignable to
- * `Partial<ReleaseDeps>` and directly callable in tests.
- */
-export interface MockNpmDeps {
-  resolvePublishedVersion: (name: string, root: string) => Promise<PublishedVersion>;
-  audit: (root: string) => Promise<void>;
-  npm: (args: readonly string[]) => Promise<number | null>;
-}
+/** How `npm run check-build` answers: clean, failing, or the real test child. */
+export type MockCheckBuild = "ok" | "fail" | "real";
 
-/** A fake npm registry behind the `ReleaseDeps` seam. */
+/** A fake npm registry processing the argv lib-easy emits. */
 export class MockNpm {
-  /** Every npm subcommand the flow ran, for asserting order. */
+  /** Every npm invocation, for asserting the exact npm traffic. */
   readonly calls: string[][] = [];
   /** The registry's latest version per package name. */
   readonly publishedVersions = new Map<string, string>();
   /** Every successful publish, in order. */
   readonly published: MockPublish[] = [];
   auditVulnerable = false;
-  failPublish = false;
-  failCheckBuild = false;
+  checkBuild: MockCheckBuild = "ok";
+  /** Executes the project's real test suite when checkBuild is "real". */
+  realCheckBuild?: (cwd: string) => Promise<number | null>;
 
   constructor(script: MockNpmScript = {}) {
     for (const [name, version] of Object.entries(script.publishedVersions ?? {})) {
       this.publishedVersions.set(name, version);
     }
     this.auditVulnerable = script.auditVulnerable ?? false;
-    this.failPublish = script.failPublish ?? false;
   }
 
-  /** Registry lookups from the store, a scriptable audit, and recorded subcommands. */
-  deps(root: string): MockNpmDeps {
-    return {
-      resolvePublishedVersion: async (name) => {
-        const published = this.publishedVersions.get(name);
-        if (published === undefined) {
-          return { version: null };
-        }
-        const version = parseVersion(published);
-        return version === null ? { version: null } : { version };
-      },
-      audit: async () => {
-        if (this.auditVulnerable) {
-          throw new Error("npm audit reported problems");
-        }
-      },
-      npm: async (args) => {
-        this.calls.push([...args]);
-        if (args[0] === "install") {
-          return 0;
-        }
-        if (args[0] === "run") {
-          return args[1] === "check-build" && this.failCheckBuild ? 1 : 0;
-        }
-        if (args[0] === "publish") {
-          if (this.failPublish) {
-            return 1;
-          }
-          const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
-            name?: string;
-            version?: string;
-          };
-          const record = { name: pkg.name ?? "", version: pkg.version ?? "" };
-          this.publishedVersions.set(record.name, record.version);
-          this.published.push(record);
-          return 0;
-        }
+  private record(args: readonly string[]): void {
+    this.calls.push([...args]);
+  }
+
+  /** Processes a captured npm invocation (`npm show <name> version`). */
+  captureCommand(args: readonly string[]): CapturedResult {
+    this.record(args);
+    if (args.length !== 3 || args[0] !== "show" || args[2] !== "version") {
+      unsupportedNpm(args);
+    }
+    const published = this.publishedVersions.get(args[1] ?? "");
+    return published === undefined
+      ? fail(1, "npm error code E404\nnpm error 404 Not Found")
+      : ok(`${published}\n`);
+  }
+
+  private readonly runHandlers: Record<
+    string,
+    (args: readonly string[], cwd: string) => Promise<number | null>
+  > = {
+    audit: async () => (this.auditVulnerable ? 1 : 0),
+    install: async (args, cwd) => {
+      if (args.length > 2 || (args.length === 2 && args[1] !== "--engine-strict")) {
+        unsupportedNpm(args);
+      }
+      await linkSelfInto(cwd);
+      return 0;
+    },
+    "run build": async (args, cwd) => {
+      if (args.length !== 2) {
+        unsupportedNpm(args);
+      }
+      try {
+        await buildProject(cwd);
+        return 0;
+      } catch {
         return 1;
-      },
-    };
+      }
+    },
+    "run check-build": async (args, cwd) => {
+      if (args.length !== 2) {
+        unsupportedNpm(args);
+      }
+      if (this.checkBuild === "fail") {
+        return 1;
+      }
+      if (this.checkBuild === "real") {
+        return this.realCheckBuild === undefined ? 0 : this.realCheckBuild(cwd);
+      }
+      return 0;
+    },
+    publish: async (args, cwd) => {
+      if (args.length !== 1) {
+        unsupportedNpm(args);
+      }
+      const pkg = await readJson<{ name?: string; version?: string }>(join(cwd, "package.json"));
+      const record = { name: pkg.name ?? "", version: pkg.version ?? "" };
+      this.publishedVersions.set(record.name, record.version);
+      this.published.push(record);
+      return 0;
+    },
+  };
+
+  /** Processes an attached npm invocation (audit, install, run, publish). */
+  async runCommand(args: readonly string[], cwd: string): Promise<number | null> {
+    this.record(args);
+    const [command = "", sub = ""] = args;
+    const handler = this.runHandlers[command === "run" ? `run ${sub}` : command];
+    if (handler === undefined) {
+      unsupportedNpm(args);
+    }
+    return handler(args, cwd);
+  }
+}
+
+/**
+ * Splits a shell command string into words: single quotes (with the `'\''`
+ * escape), double quotes and backslash escapes, as lib's shell-escaped
+ * precommit pipelines need.
+ */
+export function splitShellWords(command: string): string[] {
+  const words: string[] = [];
+  let current = "";
+  let hasWord = false;
+  let index = 0;
+  const flush = (): void => {
+    if (hasWord) {
+      words.push(current);
+      current = "";
+      hasWord = false;
+    }
+  };
+  while (index < command.length) {
+    const char = command[index] ?? "";
+    if (char === "'") {
+      index += 1;
+      for (;;) {
+        const inner = command[index] ?? "";
+        if (inner === "") {
+          throw new Error(`mock shell: unterminated single quote: ${command}`);
+        }
+        if (inner === "'") {
+          index += 1;
+          break;
+        }
+        current += inner;
+        index += 1;
+      }
+      hasWord = true;
+      continue;
+    }
+    if (char === '"') {
+      index += 1;
+      for (;;) {
+        const inner = command[index] ?? "";
+        if (inner === "") {
+          throw new Error(`mock shell: unterminated double quote: ${command}`);
+        }
+        if (inner === '"') {
+          index += 1;
+          break;
+        }
+        current += inner;
+        index += 1;
+      }
+      hasWord = true;
+      continue;
+    }
+    if (char === "\\") {
+      current += command[index + 1] ?? "";
+      index += 2;
+      hasWord = true;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      flush();
+      index += 1;
+      continue;
+    }
+    current += char;
+    index += 1;
+    hasWord = true;
+  }
+  flush();
+  return words;
+}
+
+/**
+ * The spawn-seam executor for hermetic tests: git and npm argv are processed
+ * in-process by the mocks, everything else reaches the real child_process.
+ */
+export class ProcessRouter implements ProcessExecutor {
+  readonly git: MockGit;
+  readonly npm: MockNpm;
+
+  constructor(git: MockGit, npm: MockNpm) {
+    this.git = git;
+    this.npm = npm;
+  }
+
+  captureSync(command: string, args: readonly string[], options?: SpawnOptions): CapturedResult {
+    if (command === "git") {
+      return this.git.capture(args, options?.cwd ?? process.cwd());
+    }
+    if (command === "npm") {
+      return this.npm.captureCommand(args);
+    }
+    return realCapture(command, args, options);
+  }
+
+  async run(
+    command: string,
+    args: readonly string[],
+    options?: SpawnOptions,
+  ): Promise<number | null> {
+    if (command === "git") {
+      return this.git.run(args, options?.cwd ?? process.cwd());
+    }
+    if (command === "npm") {
+      return this.npm.runCommand(args, options?.cwd ?? process.cwd());
+    }
+    return realRunAttached(command, args, options);
+  }
+
+  async runShell(command: string, options?: SpawnOptions): Promise<number | null> {
+    const words = splitShellWords(command);
+    if (words[0] === "git") {
+      const [sub = "", ...paths] = words.slice(1);
+      if (sub !== "add" || paths.length === 0) {
+        throw new Error(`mock git: unsupported shell pipeline: ${command}`);
+      }
+      this.git.shellCalls.push([...paths]);
+      this.git.shellAdd(paths);
+      return 0;
+    }
+    if (words[0] === "npm") {
+      throw new Error(`mock npm: shell pipelines must not invoke npm: ${command}`);
+    }
+    return realRunShellAttached(command, options);
   }
 }

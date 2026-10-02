@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jsonText } from "../util/json.ts";
 
 export interface InitOptions {
   /** npm package name of the new library. */
@@ -71,7 +72,7 @@ function packageJsonContent(options: InitOptions): string {
       "lib-easy": `^${options.libEasyVersion}`,
     },
   };
-  return `${JSON.stringify(content, null, 2)}\n`;
+  return jsonText(content);
 }
 
 const TSCONFIG_CONTENT = `{
