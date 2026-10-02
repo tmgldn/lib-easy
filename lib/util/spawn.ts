@@ -95,7 +95,7 @@ function attachStreams(child: ChildProcess, streams: Streams): void {
 }
 
 /** Runs a command attached to the given streams (interactive or long-running). */
-export async function realRunAttached(
+export function realRunAttached(
   command: string,
   args: readonly string[],
   options?: SpawnOptions,
@@ -125,7 +125,7 @@ export function runAttached(
  * Runs a shell command string attached to the given streams, for
  * user-configured commands whose arguments were shell-escaped by the caller.
  */
-export async function realRunShellAttached(
+export function realRunShellAttached(
   command: string,
   options?: SpawnOptions,
 ): Promise<number | null> {

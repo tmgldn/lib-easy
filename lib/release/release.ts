@@ -69,6 +69,12 @@ const FINAL_CHECKLIST = [
   "are the examples in the readme examples for cli/api also tests?",
 ];
 
+const BRANCH_AB_PATTERN = /^# branch\.ab \+(\d+) -(\d+)$/;
+const DOT_SLASH_PREFIX = /^\.\//;
+
+/** A release mutation: either reports an exit code, or just completes. */
+type ReleaseStepAction = () => Promise<number | null> | Promise<void>;
+
 async function isOnline(): Promise<boolean> {
   try {
     await lookup("registry.npmjs.org");
@@ -176,7 +182,7 @@ function readGitStatus(root: string): GitStatus {
     } else if (line.startsWith("# branch.upstream ")) {
       upstream = line.slice("# branch.upstream ".length).trim();
     } else if (line.startsWith("# branch.ab ")) {
-      const match = /^# branch\.ab \+(\d+) -(\d+)$/.exec(line.trim());
+      const match = BRANCH_AB_PATTERN.exec(line.trim());
       if (match !== null) {
         ahead = Number.parseInt(match[1] ?? "0", 10);
         behind = Number.parseInt(match[2] ?? "0", 10);
@@ -234,7 +240,7 @@ export async function injectBanners(root: string, pkg: PackageJsonLike): Promise
   }
   const injected: string[] = [];
   for (const relative of targets) {
-    const path = join(root, relative.replace(/^\.\//, ""));
+    const path = join(root, relative.replace(DOT_SLASH_PREFIX, ""));
     if (!existsSync(path)) {
       continue;
     }
@@ -268,7 +274,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const deps: ReleaseDeps = {
     resolvePublishedVersion,
     resolveRegistryOwnership,
-    audit: (root) => npmAudit(root, streams),
+    audit: (auditRoot) => npmAudit(auditRoot, streams),
     npm: (args) => runAttached("npm", args, { cwd: root, streams }),
     ask: (prompt) => ask(prompt, streams),
     ...options.deps,
@@ -371,7 +377,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const prev = published.version ?? NEW_VERSION;
   let commits: Awaited<ReturnType<typeof getCommitsSinceLastTag>>;
   try {
-    commits = await getCommitsSinceLastTag(root);
+    commits = getCommitsSinceLastTag(root);
   } catch (error) {
     log(`release: ${error instanceof Error ? error.message : "git log failed"}`);
     return 1;
@@ -402,10 +408,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   }
 
   // Mutations; each step is skipped with a note under --dry-run.
-  const step = async (
-    description: string,
-    action: () => Promise<number | null | void>,
-  ): Promise<number> => {
+  const step = async (description: string, action: ReleaseStepAction): Promise<number> => {
     if (options.dryRun) {
       log(`dry-run: would ${description}`);
       return 0;
@@ -418,7 +421,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     return 0;
   };
 
-  const steps: [description: string, action: () => Promise<number | null | void>][] = [
+  const steps: [description: string, action: ReleaseStepAction][] = [
     ["update the version in package.json", () => writePackageJsonVersion(root, next)],
     ["add the release section to CHANGELOG.md", () => writeChangelogSection(root, `## v${next}`)],
     [
@@ -448,15 +451,16 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
 
   steps.push([
     "commit the release",
-    () =>
-      runAttached("git", ["add", "-A"], { cwd: root, streams }).then((code) =>
-        code === 0
-          ? runAttached("git", ["commit", "-m", `ci: release v${next}`], {
-              cwd: root,
-              streams,
-            })
-          : code,
-      ),
+    async () => {
+      const code = await runAttached("git", ["add", "-A"], { cwd: root, streams });
+      if (code !== 0) {
+        return code;
+      }
+      return runAttached("git", ["commit", "-m", `ci: release v${next}`], {
+        cwd: root,
+        streams,
+      });
+    },
   ]);
   steps.push([
     `tag v${next}`,
@@ -464,12 +468,13 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   ]);
   steps.push([
     "push commits and tag",
-    () =>
-      runAttached("git", ["push"], { cwd: root, streams }).then((code) =>
-        code === 0
-          ? runAttached("git", ["push", "origin", `v${next}`], { cwd: root, streams })
-          : code,
-      ),
+    async () => {
+      const code = await runAttached("git", ["push"], { cwd: root, streams });
+      if (code !== 0) {
+        return code;
+      }
+      return runAttached("git", ["push", "origin", `v${next}`], { cwd: root, streams });
+    },
   ]);
 
   try {

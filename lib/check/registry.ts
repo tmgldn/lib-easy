@@ -12,21 +12,22 @@ export interface CheckContext {
 /** A single named check inside `lib-easy check`. `run` throws on failure. */
 export interface Check {
   name: string;
-  run: (ctx: CheckContext) => Promise<void>;
+  run: (ctx: CheckContext) => void | Promise<void>;
+}
+
+interface ToolRun {
+  command: string;
+  args: readonly string[];
+  options: SpawnOptions;
+  maxLines?: number;
 }
 
 /** Runs a tool synchronously; throws with its tailed output when it fails. */
-async function runTool(
-  label: string,
-  command: string,
-  args: readonly string[],
-  options: SpawnOptions,
-  maxLines = 20,
-): Promise<void> {
-  const result = capture(command, args, options);
+function runTool(label: string, run: ToolRun): void {
+  const result = capture(run.command, run.args, run.options);
   if (result.status !== 0) {
     const output = `${result.stdout}${result.stderr}`.trim();
-    throw new Error(`${label} failed:\n${tail(output, maxLines)}`);
+    throw new Error(`${label} failed:\n${tail(output, run.maxLines ?? 20)}`);
   }
 }
 
@@ -47,7 +48,11 @@ const typecheckCheck: Check = {
     if (!existsSync(configPath)) {
       throw new Error("tsconfig.json not found");
     }
-    return runTool("tsc", tscBin(), ["-p", configPath, "--noEmit"], {});
+    return runTool("tsc", {
+      command: tscBin(),
+      args: ["-p", configPath, "--noEmit"],
+      options: {},
+    });
   },
 };
 
@@ -57,14 +62,23 @@ const lintCheck: Check = {
     if (!existsSync(join(ctx.root, "biome.json"))) {
       throw new Error("biome.json not found");
     }
-    return runTool("biome", biomeBin(), ["check", ".", "--error-on-warnings"], { cwd: ctx.root });
+    return runTool("biome", {
+      command: biomeBin(),
+      args: ["check", ".", "--error-on-warnings"],
+      options: { cwd: ctx.root },
+    });
   },
 };
 
 const testsCheck: Check = {
   name: "tests",
   run: (ctx: CheckContext) =>
-    runTool("tests", process.execPath, ["--test", "lib/**/*.test.ts"], { cwd: ctx.root }, 40),
+    runTool("tests", {
+      command: process.execPath,
+      args: ["--test", "lib/**/*.test.ts"],
+      options: { cwd: ctx.root },
+      maxLines: 40,
+    }),
 };
 
 export function allChecks(): Check[] {

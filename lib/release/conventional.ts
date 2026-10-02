@@ -19,6 +19,8 @@ import {
 
 export type CommitSemver = "major" | "minor" | "patch" | "unknown";
 
+const VERSION_TAG_PREFIX = /^v/;
+
 export interface GitLogCommit {
   hash: string;
   message: string;
@@ -43,7 +45,7 @@ export interface ReleaseData {
 export function latestVersionTag(tags: string[]): Version | null {
   let latest: Version | null = null;
   for (const tag of tags) {
-    const version = parseVersion(tag.trim().replace(/^v/, ""));
+    const version = parseVersion(tag.trim().replace(VERSION_TAG_PREFIX, ""));
     if (version === null) {
       continue;
     }
@@ -73,9 +75,7 @@ function classify(message: string): CommitSemver {
  * tag (all commits when there is no tag), with full messages, newest first.
  * The changelog and the release classification both render from this.
  */
-export async function commitsSinceLastTag(
-  root: string,
-): Promise<{ tag: string | null; commits: GitLogCommit[] }> {
+export function commitsSinceLastTag(root: string): { tag: string | null; commits: GitLogCommit[] } {
   const tags = capture("git", ["tag", "--list", "v*"], { cwd: root });
   if (tags.status !== 0) {
     throw new Error(`git tag failed: ${tags.stderr}`);
@@ -103,8 +103,8 @@ export async function commitsSinceLastTag(
 }
 
 /** The commits since the last `v#.#.#` tag, classified for the release. */
-export async function getCommitsSinceLastTag(root: string): Promise<ReleaseCommit[]> {
-  const { commits } = await commitsSinceLastTag(root);
+export function getCommitsSinceLastTag(root: string): ReleaseCommit[] {
+  const { commits } = commitsSinceLastTag(root);
   return commits.map(({ hash, message }) => {
     const header = message.split("\n")[0] ?? message;
     return { hash, message: header, semver: classify(message) };

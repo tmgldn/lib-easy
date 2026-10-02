@@ -56,34 +56,38 @@ const COMPILER_API =
   "TypeScript 7 API undefined guard: needs a project state the suite must not create";
 
 const EXCLUDED_BRANCH_GROUPS: readonly ExcludedGroup[] = [
-  { file: "lib/build/build.ts", lines: [55], reason: FALLBACK },
-  { file: "lib/build/build.ts", lines: [58, 59], reason: COMPILER_API },
-  { file: "lib/check/layout.ts", lines: [67], reason: FALLBACK },
+  { file: "lib/build/build.ts", lines: [58], reason: FALLBACK },
+  { file: "lib/build/build.ts", lines: [61, 62], reason: COMPILER_API },
+  { file: "lib/check/layout.ts", lines: [68], reason: FALLBACK },
   {
     file: "lib/check/layout.ts",
-    lines: [68],
+    lines: [69],
     reason: "parse miss continue: parseFiles maps every file it was given",
   },
   {
     file: "lib/commit/commit.ts",
-    lines: [85, 88, 145, 179, 180, 181, 199, 219, 225, 230, 246, 275],
+    lines: [89, 92, 149, 183, 184, 185, 203, 223, 229, 234, 250, 279],
     reason: FALLBACK,
   },
   {
     file: "lib/init/init.ts",
-    lines: [126],
+    lines: [128],
     reason: "package-root walk hit the filesystem root: only reachable outside any package",
   },
-  { file: "lib/init/init.ts", lines: [136], reason: FALLBACK },
-  { file: "lib/init/npmName.ts", lines: [59, 65], reason: FALLBACK },
+  { file: "lib/init/init.ts", lines: [138], reason: FALLBACK },
+  { file: "lib/init/npmName.ts", lines: [61, 67], reason: FALLBACK },
   { file: "lib/precommit/glob.ts", lines: [16], reason: FALLBACK },
-  { file: "lib/precommit/precommit.ts", lines: [23, 53, 80], reason: FALLBACK },
-  { file: "lib/precommit/precommit.ts", lines: [69], reason: NON_ERROR },
+  { file: "lib/precommit/precommit.ts", lines: [23, 53, 82], reason: FALLBACK },
+  { file: "lib/precommit/precommit.ts", lines: [70], reason: NON_ERROR },
   { file: "lib/release/conventional.ts", lines: [98, 99, 109], reason: FALLBACK },
-  { file: "lib/release/release.ts", lines: [76, 95, 117, 130, 353, 362], reason: ENVIRONMENT },
-  { file: "lib/release/release.ts", lines: [139, 181, 182, 352, 357], reason: FALLBACK },
-  { file: "lib/release/release.ts", lines: [291, 346, 376], reason: NON_ERROR },
-  { file: "lib/release/sandbox.ts", lines: [227, 233, 238, 272, 323, 372, 435, 441, 524], reason: FALLBACK },
+  { file: "lib/release/release.ts", lines: [82, 101, 123, 136, 359, 368], reason: ENVIRONMENT },
+  { file: "lib/release/release.ts", lines: [145, 187, 188, 358, 363], reason: FALLBACK },
+  { file: "lib/release/release.ts", lines: [297, 352, 382], reason: NON_ERROR },
+  {
+    file: "lib/release/sandbox.ts",
+    lines: [227, 233, 238, 272, 323, 372, 435, 441, 529],
+    reason: FALLBACK,
+  },
   { file: "lib/release/sandbox.ts", lines: [304], reason: NON_ERROR },
   { file: "lib/release/version.ts", lines: [25, 26, 27], reason: FALLBACK },
   { file: "lib/util/tsc.ts", lines: [40, 53], reason: COMPILER_API },
@@ -106,7 +110,8 @@ interface FileSummary {
   path: string;
   totalBranchCount: number;
   coveredBranchCount: number;
-  branches: BranchCount[];
+  /** Omitted by the reporter when the file has no branches. */
+  branches?: BranchCount[];
 }
 
 interface Summary {
@@ -129,8 +134,19 @@ async function measuredFiles(): Promise<string[]> {
     }
     files.push(path);
   }
-  files.sort();
+  files.sort(comparePaths);
   return files;
+}
+
+/** Compares two paths by code unit, like the default sort but explicit. */
+function comparePaths(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
 }
 
 async function readSummaries(path: string): Promise<Summary[]> {
@@ -141,7 +157,7 @@ async function readSummaries(path: string): Promise<Summary[]> {
       continue;
     }
     const parsed = JSON.parse(line) as Summary | null;
-    if (parsed !== null && parsed.files !== undefined) {
+    if (parsed !== null) {
       summaries.push(parsed);
     }
   }

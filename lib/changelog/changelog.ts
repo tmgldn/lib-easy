@@ -16,8 +16,8 @@ export interface ChangelogInput {
 }
 
 /** Collects conventional commits since the last `v#.#.#` tag. */
-export async function collectCommitsSinceTag(root: string): Promise<ChangelogInput> {
-  const { tag, commits } = await commitsSinceLastTag(root);
+export function collectCommitsSinceTag(root: string): ChangelogInput {
+  const { tag, commits } = commitsSinceLastTag(root);
   const entries: ChangelogEntry[] = [];
   for (const { message } of commits) {
     const { commit, problems } = parseCommitMessage(message);
@@ -77,6 +77,8 @@ export function renderChangelog(input: ChangelogInput): string {
 
 export const UNRELEASED_HEADING = "## Unreleased";
 
+const leadingBlankLines = /^\n+/;
+
 /** Composes the full CHANGELOG.md content, preserving older sections. */
 export function composeChangelog(
   existing: string | null,
@@ -99,7 +101,7 @@ export function composeChangelog(
   const firstLineEnd = existing.indexOf("\n");
   if (existing.startsWith("# ") && firstLineEnd >= 0) {
     const head = existing.slice(0, firstLineEnd + 1);
-    const tail = existing.slice(firstLineEnd + 1).replace(/^\n+/, "");
+    const tail = existing.slice(firstLineEnd + 1).replace(leadingBlankLines, "");
     return `${head}\n${heading}\n\n${tail}`;
   }
   return `${heading}\n\n${existing}`;
@@ -107,7 +109,7 @@ export function composeChangelog(
 
 /** Updates (or creates) the CHANGELOG.md section for the given heading. */
 export async function writeChangelogSection(root: string, heading: string): Promise<void> {
-  const input = await collectCommitsSinceTag(root);
+  const input = collectCommitsSinceTag(root);
   const changelogPath = join(root, "CHANGELOG.md");
   const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
   await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));

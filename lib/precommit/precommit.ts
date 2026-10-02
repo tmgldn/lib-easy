@@ -64,9 +64,11 @@ export async function runPrecommit(
   try {
     const packageJson = await readJson<{ precommit?: unknown }>(join(root, "package.json"));
     config = packageJson.precommit;
-  } catch (error) {
+  } catch (readError) {
     printErrLine(
-      `pre-commit: could not read package.json: ${error instanceof Error ? error.message : error}`,
+      `pre-commit: could not read package.json: ${
+        readError instanceof Error ? readError.message : readError
+      }`,
       streams,
     );
     return 1;

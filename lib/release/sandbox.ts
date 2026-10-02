@@ -398,14 +398,14 @@ export class MockNpm {
   readonly publishedVersions = new Map<string, string>();
   /** Every successful publish, in order. */
   readonly published: MockPublish[] = [];
-  auditVulnerable = false;
+  auditVulnerable: boolean = false;
   checkBuild: MockCheckBuild = "ok";
   /** The `npm whoami` answer; null simulates no login. */
   whoami: string | null = "tester";
   /** Registry owners per package name; unlisted packages are owned by whoami. */
   readonly owners = new Map<string, string[]>();
   /** Makes `npm owner ls` answer non-zero, for the ownership error path. */
-  ownerLsFails = false;
+  ownerLsFails: boolean = false;
   /** Executes the project's real test suite when checkBuild is "real". */
   realCheckBuild?: (cwd: string) => Promise<number | null>;
 
@@ -475,7 +475,10 @@ export class MockNpm {
         return 1;
       }
       if (this.checkBuild === "real") {
-        return this.realCheckBuild === undefined ? 0 : this.realCheckBuild(cwd);
+        if (this.realCheckBuild === undefined) {
+          return 0;
+        }
+        return await this.realCheckBuild(cwd);
       }
       return 0;
     },
@@ -492,7 +495,7 @@ export class MockNpm {
   };
 
   /** Processes an attached npm invocation (audit, install, run, publish). */
-  async runCommand(args: readonly string[], cwd: string): Promise<number | null> {
+  runCommand(args: readonly string[], cwd: string): Promise<number | null> {
     this.record(args);
     const [command = "", sub = ""] = args;
     const handler = this.runHandlers[command === "run" ? `run ${sub}` : command];
@@ -502,6 +505,8 @@ export class MockNpm {
     return handler(args, cwd);
   }
 }
+
+const WHITESPACE = /\s/;
 
 /**
  * Splits a shell command string into words: single quotes (with the `'\''`
@@ -562,7 +567,7 @@ export function splitShellWords(command: string): string[] {
       hasWord = true;
       continue;
     }
-    if (/\s/.test(char)) {
+    if (WHITESPACE.test(char)) {
       flush();
       index += 1;
       continue;
@@ -598,11 +603,7 @@ export class ProcessRouter implements ProcessExecutor {
     return realCapture(command, args, options);
   }
 
-  async run(
-    command: string,
-    args: readonly string[],
-    options?: SpawnOptions,
-  ): Promise<number | null> {
+  run(command: string, args: readonly string[], options?: SpawnOptions): Promise<number | null> {
     if (command === "git") {
       return this.git.run(args, options?.cwd ?? process.cwd());
     }
@@ -612,7 +613,7 @@ export class ProcessRouter implements ProcessExecutor {
     return realRunAttached(command, args, options);
   }
 
-  async runShell(command: string, options?: SpawnOptions): Promise<number | null> {
+  runShell(command: string, options?: SpawnOptions): Promise<number | null> {
     const words = splitShellWords(command);
     if (words[0] === "git") {
       const [sub = "", ...paths] = words.slice(1);
@@ -621,7 +622,7 @@ export class ProcessRouter implements ProcessExecutor {
       }
       this.git.shellCalls.push([...paths]);
       this.git.shellAdd(paths);
-      return 0;
+      return Promise.resolve(0);
     }
     if (words[0] === "npm") {
       throw new Error(`mock npm: shell pipelines must not invoke npm: ${command}`);

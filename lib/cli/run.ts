@@ -9,10 +9,10 @@ import { runCommand as prePublish } from "./pre-publish.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
 import { runCommand as version } from "./version.ts";
 
-type CommandFn = (streams: Streams) => Promise<number>;
+type CommandFn = (streams: Streams) => number | Promise<number>;
 
 /** Prints the usage; the exit code distinguishes `help` from a bare invocation. */
-async function help(streams: Streams): Promise<number> {
+function help(streams: Streams): number {
   printLine(usage, streams);
   return 0;
 }
@@ -42,8 +42,7 @@ commands:
   version     print the running lib-easy version
   pre-publish run the release flow up to, but not including, npm publish`;
 
-/** CLI entrypoint: dispatches a command and returns a process exit code. */
-export async function run(argv: string[], streams: Streams = processStreams): Promise<number> {
+function dispatch(argv: string[], streams: Streams): number | Promise<number> {
   const [name, ...rest] = argv;
   if (name === undefined) {
     printLine(usage, streams);
@@ -64,6 +63,11 @@ export async function run(argv: string[], streams: Streams = processStreams): Pr
     return 1;
   }
   return command(streams);
+}
+
+/** CLI entrypoint: dispatches a command and returns a process exit code. */
+export function run(argv: string[], streams: Streams = processStreams): Promise<number> {
+  return Promise.resolve(dispatch(argv, streams));
 }
 
 // Development entrypoint: `node lib/cli/run.ts <command>` runs without a built bin.

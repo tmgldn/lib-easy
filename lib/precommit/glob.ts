@@ -53,6 +53,7 @@ function globToPattern(glob: string): string {
 }
 
 const REGEX_SPECIALS = /[\\^$.+?()[\]{}|]/g;
+const SHELL_UNSAFE = /[^\w/:=-]/;
 
 function escapeForRegex(char: string): string {
   return char.replace(REGEX_SPECIALS, (special) => `\\${special}`);
@@ -60,7 +61,7 @@ function escapeForRegex(char: string): string {
 
 /** Escapes a single argument for a POSIX shell, using single quotes. */
 export function shellEscape(arg: string): string {
-  if (!/[^\w/:=-]/.test(arg)) {
+  if (!SHELL_UNSAFE.test(arg)) {
     return arg;
   }
   return `'${arg.replaceAll("'", "'\\''")}'`;

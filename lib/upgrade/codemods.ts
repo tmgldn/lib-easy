@@ -16,6 +16,8 @@ export interface Codemod {
   apply(root: string): Promise<string[]>;
 }
 
+const VERSION_NUMBER = /\d+\.\d+\.\d+/;
+
 export const CODEMODS: Codemod[] = [
   {
     version: "0.0.1",
@@ -63,7 +65,7 @@ export async function installedLibEasyVersion(root: string): Promise<string | nu
   if (range === undefined) {
     return null;
   }
-  const match = /\d+\.\d+\.\d+/.exec(range);
+  const match = VERSION_NUMBER.exec(range);
   return match === null ? null : match[0];
 }
 

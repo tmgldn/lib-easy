@@ -46,8 +46,10 @@ export async function writeIfMissing(
   return true;
 }
 
+const scopedPackagePrefix = /^@[^/]+\//;
+
 function packageJsonContent(options: InitOptions): string {
-  const binName = options.name.replace(/^@[^/]+\//, "");
+  const binName = options.name.replace(scopedPackagePrefix, "");
   const content = {
     name: options.name,
     version: "0.1.0",

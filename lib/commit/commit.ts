@@ -56,6 +56,10 @@ const LOOSE_HEADER_PATTERN = /^([a-zA-Z0-9]+)(?:\(([^()]*)\))?(!?):(.*)$/;
 const NOUN_PATTERN = /^\p{L}[\p{L}\p{N}]*([ _'-]\p{L}[\p{L}\p{N}]*)*$/u;
 /** Footer token: dashes instead of spaces, or the special BREAKING CHANGE forms. */
 const FOOTER_START_PATTERN = /^(BREAKING CHANGE|BREAKING-CHANGE|[a-zA-Z0-9-]+)(: | #)(.*)$/;
+const LEADING_SPACES = /^ +/;
+const CRLF = /\r\n/g;
+const TRAILING_NEWLINES = /\n+$/;
+const LEADING_NEWLINES = /^\n+/;
 
 function problem(message: string, line: number, colStart: number, colEnd: number): CommitProblem[] {
   return [{ message, line, colStart, colEnd }];
@@ -142,7 +146,7 @@ function readHeader(header: string): { pieces: HeaderPieces | null; problems: Co
     };
   }
   if (afterColon[1] === " ") {
-    const spaces = /^ +/.exec(afterColon)?.[0].length ?? 2;
+    const spaces = LEADING_SPACES.exec(afterColon)?.[0].length ?? 2;
     return {
       pieces: null,
       problems: problem(
@@ -194,7 +198,7 @@ export function parseCommitMessage(message: string): {
   commit: ParsedCommit | null;
   problems: CommitProblem[];
 } {
-  const normalized = message.replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  const normalized = message.replace(CRLF, "\n").replace(TRAILING_NEWLINES, "");
   const lines = normalized.split("\n");
   const headerLine = lines[0] ?? "";
   if (normalized.trim() === "" || headerLine.trim() === "") {
@@ -251,7 +255,7 @@ export function parseCommitMessage(message: string): {
   }
 
   // The blank separator between the header and the body is not part of the body.
-  const body = bodyLines.join("\n").replace(/^\n+/, "");
+  const body = bodyLines.join("\n").replace(LEADING_NEWLINES, "");
   const breakingFooter = parsedFooters.some(
     (footer) => footer.token === "BREAKING CHANGE" || footer.token === "BREAKING-CHANGE",
   );
@@ -277,7 +281,5 @@ export function commitMessageProblem(message: string): string | null {
 
 /** Renders problems as human-readable `line:col message` lines. */
 export function formatProblems(problems: CommitProblem[]): string {
-  return problems
-    .map((problem) => `${problem.line + 1}:${problem.colStart + 1} ${problem.message}`)
-    .join("\n");
+  return problems.map((item) => `${item.line + 1}:${item.colStart + 1} ${item.message}`).join("\n");
 }

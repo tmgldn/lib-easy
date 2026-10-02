@@ -98,6 +98,24 @@ import type { Streams } from "../util/streams.ts";
 // files. Clear it so every nested test run is a real one.
 delete process.env.NODE_TEST_CONTEXT;
 
+// Assertion patterns, hoisted so repeated matching never recompiles them.
+const CANNOT_FIND = /cannot find/;
+const UNTERMINATED = /unterminated/;
+const UNSUPPORTED_ARGV = /unsupported argv/;
+const UNSUPPORTED = /unsupported/;
+const INITIAL_OID = /# branch\.oid \(initial\)\n# branch\.head main/;
+const DETACHED_HEAD = /# branch\.head \(detached\)/;
+const FEAT_ONE = /feat: one/;
+const LINE_COL = /^1:5 /;
+const BUILD_FAILED = /build failed while running tsc/;
+const NO_BUILD_CONFIG = /tsconfig.build.json not found/;
+const GIT_LOG_FAILED = /git log failed/;
+const GIT_TAG_FAILED = /git tag failed/;
+const RELEASE_NOTES_SECTIONS =
+  /^# Major changes \(breaking\)\n\n- feat!: a break\n\n# Feature updates\n\n- feat: a feature\n\n# Other commits\n\n- fix: a fix\n- unknown: not conventional\n$/;
+const FEATURES_SECTION =
+  /^### Features\n\n- solo break without a footer\n- \*\*footer:\*\* drop the legacy flags\n/;
+
 interface ConsumerPackageJson extends Record<string, unknown> {
   name?: string;
   version?: string;
@@ -202,7 +220,7 @@ function fakeConsole(): FakeConsole {
     },
   };
 }
-async function readPkg(root: string): Promise<ConsumerPackageJson> {
+function readPkg(root: string): Promise<ConsumerPackageJson> {
   return readJson<ConsumerPackageJson>(join(root, "package.json"));
 }
 
@@ -235,7 +253,7 @@ function failingOutcome(outcomes: CheckOutcome[], name: string): unknown {
 }
 
 /** Runs one stage, naming it in the failure message so a break is attributable. */
-async function stage(name: string, body: () => Promise<void>): Promise<void> {
+async function stage(name: string, body: () => void | Promise<void>): Promise<void> {
   try {
     await body();
   } catch (error) {
@@ -251,7 +269,7 @@ async function stageSeam(ctx: StageContext): Promise<void> {
   const missing = capture("lib-easy-not-a-command", []);
   strictEqual(missing.status, null, "a missing command answers with a null status");
   strictEqual(missing.stdout, "", "a failed spawn answers with empty stdout");
-  throws(() => dependencyBin("typescript", "bin/definitely-missing"), /cannot find/);
+  throws(() => dependencyBin("typescript", "bin/definitely-missing"), CANNOT_FIND);
   const attached = fakeConsole();
   strictEqual(
     await runAttached(process.execPath, ["--version"], { streams: attached }),
@@ -323,8 +341,8 @@ async function stageSeam(ctx: StageContext): Promise<void> {
   deepStrictEqual(splitShellWords('cmd "two words" plain'), ["cmd", "two words", "plain"]);
   deepStrictEqual(splitShellWords("cmd a\\ b"), ["cmd", "a b"]);
   deepStrictEqual(splitShellWords("trailing\\"), ["trailing"]);
-  throws(() => splitShellWords("cmd 'unterminated"), /unterminated/);
-  throws(() => splitShellWords('cmd "unterminated'), /unterminated/);
+  throws(() => splitShellWords("cmd 'unterminated"), UNTERMINATED);
+  throws(() => splitShellWords('cmd "unterminated'), UNTERMINATED);
 
   // Real children that die badly still answer with empty output, and a
   // command that cannot spawn rejects instead of resolving.
@@ -357,21 +375,21 @@ async function stageSeam(ctx: StageContext): Promise<void> {
   deepStrictEqual(new MockGit({ tags: ["v0.1.0"] }).tags, ["v0.1.0"], "seeded tags exist");
   match(
     mocks.capture(["status", "--porcelain=2", "--branch"], ctx.root).stdout,
-    /# branch\.oid \(initial\)\n# branch\.head main/,
+    INITIAL_OID,
     "a fresh repo reports an initial oid",
   );
   match(
     new MockGit({ detachedHead: true }).capture(["status", "--porcelain=2", "--branch"], ctx.root)
       .stdout,
-    /# branch\.head \(detached\)/,
+    DETACHED_HEAD,
     "a detached head reports itself",
   );
   const staged = new MockGit({ stagedFiles: ["a.ts"] });
   staged.shellAdd(["b.ts"]);
   deepStrictEqual(staged.stagedFiles, ["a.ts", "b.ts"], "shellAdd records new staging");
-  throws(() => mocks.capture(["config", "other.key"], ctx.root), /unsupported argv/);
-  throws(() => mocks.capture(["config", "core.hooksPath", "a", "b"], ctx.root), /unsupported/);
-  throws(() => mocks.capture(["diff", "--name-only"], ctx.root), /unsupported argv/);
+  throws(() => mocks.capture(["config", "other.key"], ctx.root), UNSUPPORTED_ARGV);
+  throws(() => mocks.capture(["config", "core.hooksPath", "a", "b"], ctx.root), UNSUPPORTED);
+  throws(() => mocks.capture(["diff", "--name-only"], ctx.root), UNSUPPORTED_ARGV);
   deepStrictEqual(
     new MockGit({ tags: ["v1.0.0"] }).capture(["tag", "--list"], ctx.root).stdout,
     "v1.0.0",
@@ -382,28 +400,32 @@ async function stageSeam(ctx: StageContext): Promise<void> {
     "v1.0.0",
     "an exact pattern matches exactly",
   );
-  throws(() => mocks.capture(["tag", "nonsense"], ctx.root), /unsupported argv/);
-  throws(() => mocks.capture(["nonsense"], ctx.root), /unsupported argv/);
+  throws(() => mocks.capture(["tag", "nonsense"], ctx.root), UNSUPPORTED_ARGV);
+  throws(() => mocks.capture(["nonsense"], ctx.root), UNSUPPORTED_ARGV);
   strictEqual(
     new MockGit().capture(["tag", "-a"], ctx.root).status,
     0,
     "an annotated tag without a name still succeeds",
   );
-  throws(() => mocks.capture(["log"], ctx.root), /unsupported argv/);
+  throws(() => mocks.capture(["log"], ctx.root), UNSUPPORTED_ARGV);
   const ranged = new MockGit({ commits: ["feat: one"] });
   match(
     ranged.capture(["log", "--pretty=format:%H%x1f%B%x1e", "v9.9.9..HEAD"], ctx.root).stdout,
-    /feat: one/,
+    FEAT_ONE,
     "an unknown range start lists everything",
   );
-  throws(() => mocks.capture(["add", "file.txt"], ctx.root), /unsupported argv/);
-  throws(() => mocks.capture(["commit", "file.txt"], ctx.root), /unsupported argv/);
+  throws(() => mocks.capture(["add", "file.txt"], ctx.root), UNSUPPORTED_ARGV);
+  throws(() => mocks.capture(["commit", "file.txt"], ctx.root), UNSUPPORTED_ARGV);
   mocks.capture(["commit", "-m"], ctx.root);
   strictEqual(mocks.commits.at(-1)?.message, "", "a -m without a message commits the empty string");
 
   const store = new MockNpm({ publishedVersions: { seeded: "1.2.3" } });
   strictEqual(store.captureCommand(["show", "seeded", "version"]).stdout, "1.2.3\n");
-  strictEqual(store.captureCommand(["whoami"]).stdout, "tester\n", "whoami answers the logged-in user");
+  strictEqual(
+    store.captureCommand(["whoami"]).stdout,
+    "tester\n",
+    "whoami answers the logged-in user",
+  );
   strictEqual(
     store.captureCommand(["owner", "ls", "seeded"]).stdout,
     "tester <tester@example.com>\n",
@@ -419,15 +441,16 @@ async function stageSeam(ctx: StageContext): Promise<void> {
   authless.whoami = null;
   strictEqual(authless.captureCommand(["whoami"]).status, 1, "a missing login fails whoami");
   const npmMock = new MockNpm();
-  throws(() => npmMock.captureCommand(["show", "seeded"]), /unsupported argv/);
-  await rejects(() => npmMock.runCommand(["install", "--extra"], ctx.root), /unsupported argv/);
-  await rejects(() => npmMock.runCommand(["run", "build", "--flag"], ctx.root), /unsupported argv/);
+  throws(() => npmMock.captureCommand(["show", "seeded"]), UNSUPPORTED_ARGV);
+  await rejects(() => npmMock.runCommand(["install", "--extra"], ctx.root), UNSUPPORTED_ARGV);
+  await rejects(() => npmMock.runCommand(["run", "build", "--flag"], ctx.root), UNSUPPORTED_ARGV);
   await rejects(
     () => npmMock.runCommand(["run", "check-build", "extra"], ctx.root),
-    /unsupported argv/,
+    UNSUPPORTED_ARGV,
   );
-  await rejects(() => npmMock.runCommand(["publish", "extra"], ctx.root), /unsupported argv/);
-  await rejects(() => npmMock.runCommand(["nonsense"], ctx.root), /unsupported argv/);
+  await rejects(() => npmMock.runCommand(["publish", "extra"], ctx.root), UNSUPPORTED_ARGV);
+  // A command with no handler throws synchronously inside runCommand itself.
+  throws(() => npmMock.runCommand(["nonsense"], ctx.root), UNSUPPORTED_ARGV);
   const nameless = await ctx.temp();
   await nameless.write("package.json", "{}\n");
   strictEqual(
@@ -466,8 +489,8 @@ async function stageSeam(ctx: StageContext): Promise<void> {
     process.version,
     "pass-through commands write to the given streams",
   );
-  await rejects(() => router.runShell("git push"));
-  await rejects(() => router.runShell("npm install"));
+  throws(() => router.runShell("git push"));
+  throws(() => router.runShell("npm install"));
   strictEqual(await router.runShell("git add 'a b.ts'"), 0);
   deepStrictEqual(router.git.shellCalls, [["a b.ts"]], "shell staging unquotes its paths");
 }
@@ -647,7 +670,7 @@ async function stageHooks(ctx: StageContext): Promise<void> {
   ctx.git.notARepo = false;
 }
 
-async function stageCommitLint(): Promise<void> {
+function stageCommitLint(): void {
   // One grammar, one pass: every rejected message answers with a null commit
   // and a positioned problem naming its rule.
   const rejected: [message: string, rule: string][] = [
@@ -680,7 +703,7 @@ async function stageCommitLint(): Promise<void> {
     strictEqual(commit !== null, true, `"${message}" must parse`);
   }
   const formatted = formatProblems(parseCommitMessage("fix:no space").problems);
-  match(formatted, /^1:5 /, "formatProblems must render line:col positions");
+  match(formatted, LINE_COL, "formatProblems must render line:col positions");
   strictEqual(commitMessageProblem("feat: fine"), null, "valid messages report no problem");
 
   // The body and footer grammar: footer shapes and continuation lines.
@@ -755,7 +778,7 @@ async function stagePrecommit(ctx: StageContext): Promise<void> {
       `precommit must refuse the malformed config ${JSON.stringify(invalid)}`,
     );
   }
-  delete basePkg.precommit;
+  Reflect.deleteProperty(basePkg, "precommit");
   await writePkg(ctx.root, basePkg);
   strictEqual(
     await runPrecommit(ctx.root, fakeConsole()),
@@ -980,12 +1003,12 @@ async function stageBuild(ctx: StageContext): Promise<void> {
 
   // A source error surfaces the tsc output.
   await ctx.fixture.write("lib/sourceBroken.ts", 'export const broken: number = "nope";\n');
-  await rejects(() => buildProject(root), /build failed while running tsc/);
+  await rejects(() => buildProject(root), BUILD_FAILED);
   await rm(join(root, "lib", "sourceBroken.ts"), { force: true });
 
   // Without tsconfig.build.json the build refuses; without cli/ there are no bins.
   const bare = await ctx.temp();
-  await rejects(() => buildProject(bare.root), /tsconfig.build.json not found/);
+  await rejects(() => buildProject(bare.root), NO_BUILD_CONFIG);
   const libOnly = await ctx.temp();
   await miniConsumer(
     libOnly,
@@ -1105,7 +1128,7 @@ async function stageChangelog(ctx: StageContext): Promise<void> {
   );
   match(
     renderReleaseMarkdown(data),
-    /^# Major changes \(breaking\)\n\n- feat!: a break\n\n# Feature updates\n\n- feat: a feature\n\n# Other commits\n\n- fix: a fix\n- unknown: not conventional\n$/,
+    RELEASE_NOTES_SECTIONS,
     "release notes render breaking, features and other sections",
   );
   strictEqual(
@@ -1156,11 +1179,7 @@ async function stageChangelog(ctx: StageContext): Promise<void> {
     deepStrictEqual(input.entries[1]?.commit.footers, [{ token: "Refs", value: "#123" }]);
 
     const section = renderChangelog(input);
-    match(
-      section,
-      /^### Features\n\n- solo break without a footer\n- \*\*footer:\*\* drop the legacy flags\n/,
-      "sections render breaking features first",
-    );
+    match(section, FEATURES_SECTION, "sections render breaking features first");
     assertIncludes(section, "- add a thing", "features must list");
     assertIncludes(
       section,
@@ -1180,11 +1199,11 @@ async function stageChangelog(ctx: StageContext): Promise<void> {
 
     // Git failures surface as errors, not silent empty sections.
     scriptedGit.logFails = true;
-    await rejects(() => collectCommitsSinceTag(ctx.root), /git log failed/);
-    await rejects(() => getCommitsSinceLastTag(ctx.root), /git log failed/);
+    throws(() => collectCommitsSinceTag(ctx.root), GIT_LOG_FAILED);
+    throws(() => getCommitsSinceLastTag(ctx.root), GIT_LOG_FAILED);
     scriptedGit.logFails = false;
     scriptedGit.tagFails = true;
-    await rejects(() => getCommitsSinceLastTag(ctx.root), /git tag failed/);
+    throws(() => getCommitsSinceLastTag(ctx.root), GIT_TAG_FAILED);
     scriptedGit.tagFails = false;
 
     // The writer, against the fixture with the scripted repo.
@@ -1306,7 +1325,7 @@ async function stageDoctor(ctx: StageContext): Promise<void> {
   await writePkg(root, { ...pkg, scripts: { ...pkg.scripts, "check-build": "exit 1" } });
   assertIncludes((await finding("check-build")).message, "tripwire", "the tripwire is reported");
   const noCheckBuild = structuredClone(pkg);
-  delete noCheckBuild.scripts?.["check-build"];
+  Reflect.deleteProperty(noCheckBuild.scripts ?? {}, "check-build");
   await writePkg(root, noCheckBuild);
   assertIncludes(
     (await finding("check-build")).message,
@@ -1479,7 +1498,7 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
     git.pushesToFail = 0;
     git.upstream = git.remotes.length > 0 ? `${git.remotes[0]}/main` : null;
   };
-  const release = async (options: {
+  const release = (options: {
     dryRun?: boolean;
     answer?: string;
     ask?: (prompt: string) => Promise<string>;
@@ -1516,7 +1535,7 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   const bare = await ctx.temp();
   // No streams: the release defaults to the process console, and this call
   // fails before printing anything, so the runner's report stays clean.
-  strictEqual(await runRelease(bare.root, { dryRun: false, log: () => {} }), 1);
+  strictEqual(await runRelease(bare.root, { dryRun: false, log: () => undefined }), 1);
   git.notARepo = true;
   strictEqual(await release({}), 1, "publish must fail outside a repository");
   assertIncludes(logged(), "not a git repository");
@@ -1556,76 +1575,76 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   // The per-field package.json sanity matrix.
   const sanityCases: [
     label: string,
-    breakPkg: (pkg: ConsumerPackageJson) => void,
+    breakPkg: (manifest: ConsumerPackageJson) => void,
     error: string,
   ][] = [
     [
       "name",
-      (pkg) => {
-        delete pkg.name;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "name");
       },
       "should have a name",
     ],
     [
       "files",
-      (pkg) => {
-        delete pkg.files;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "files");
       },
       "files array",
     ],
     [
       "licence",
-      (pkg) => {
-        delete pkg.license;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "license");
       },
       "needs a licence",
     ],
     [
       "homepage",
-      (pkg) => {
-        delete pkg.homepage;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "homepage");
       },
       "homepage",
     ],
     [
       "engines",
-      (pkg) => {
-        delete pkg.engines;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "engines");
       },
       "node version",
     ],
     [
       "description",
-      (pkg) => {
-        delete pkg.description;
+      (manifest) => {
+        Reflect.deleteProperty(manifest, "description");
       },
       "short description",
     ],
     [
       "keywords",
-      (pkg) => {
-        pkg.keywords = ["demo"];
+      (manifest) => {
+        manifest.keywords = ["demo"];
       },
       "keywords",
     ],
     [
       "test script",
-      (pkg) => {
-        delete pkg.scripts?.test;
+      (manifest) => {
+        Reflect.deleteProperty(manifest.scripts ?? {}, "test");
       },
       "test script",
     ],
     [
       "build script",
-      (pkg) => {
-        delete pkg.scripts?.build;
+      (manifest) => {
+        Reflect.deleteProperty(manifest.scripts ?? {}, "build");
       },
       "build script",
     ],
     [
       "check-build script",
-      (pkg) => {
-        delete pkg.scripts?.["check-build"];
+      (manifest) => {
+        Reflect.deleteProperty(manifest.scripts ?? {}, "check-build");
       },
       "check-build",
     ],

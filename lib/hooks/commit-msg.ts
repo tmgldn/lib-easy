@@ -30,6 +30,6 @@ export async function commitMsgHook(
 }
 
 /** Bin entrypoint for the git commit-msg hook. */
-export async function run(argv: string[], streams: Streams = processStreams): Promise<number> {
+export function run(argv: string[], streams: Streams = processStreams): Promise<number> {
   return commitMsgHook(process.cwd(), argv, streams);
 }

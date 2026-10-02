@@ -7,6 +7,8 @@ import { builtinModules } from "node:module";
 
 const BUILTINS = new Set(builtinModules);
 const SPECIAL_CHARACTERS = /[!'()*~]/;
+const WHITESPACE = /\s/;
+const SCOPE_PREFIX = /^@/;
 
 export interface NameValidation {
   valid: boolean;
@@ -36,7 +38,7 @@ function validatePart(part: string, kind: "package" | "scope"): string[] {
   if (BUILTINS.has(partLowercase)) {
     errors.push(`${partLowercase} is a core module name`);
   }
-  if (/\s/.test(part)) {
+  if (WHITESPACE.test(part)) {
     errors.push(`${kind} name can no longer contain spaces`);
   }
   if (partLowercase !== part) {
@@ -60,7 +62,7 @@ export function validateNpmName(name: string): NameValidation {
     if (!scope.startsWith("@")) {
       errors.push("the scope must start with @");
     }
-    errors.push(...validatePart(scope.replace(/^@/, ""), "scope"));
+    errors.push(...validatePart(scope.replace(SCOPE_PREFIX, ""), "scope"));
   }
   errors.push(...validatePart(parts[parts.length - 1] ?? "", "package"));
   if (name.length > 214) {

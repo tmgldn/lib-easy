@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { parseFiles } from "./parse.ts";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage"]);
+const cliEntryFile = /^cli\/[^/]+\.ts$/;
 
 interface Walked {
   files: string[];
@@ -49,7 +50,7 @@ export async function checkLayout(root: string): Promise<string[]> {
     }
   }
 
-  const cliEntryPoints = files.filter((file) => /^cli\/[^/]+\.ts$/.test(file));
+  const cliEntryPoints = files.filter((file) => cliEntryFile.test(file));
   const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
   if (cliEntryPoints.length + libFiles.length === 0) {
     problems.push("no entrypoint found: add cli/*.ts or lib/*.ts");
