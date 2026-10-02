@@ -4,6 +4,7 @@
  * `--test-reporter-destination`. Using the reporter event API (rather than
  * scraping the spec text) keeps the gate independent of output formatting.
  */
+// biome-ignore lint/style/noDefaultExport: required by node's api
 export default async function* reporter(
   source: AsyncIterable<{ type: string; data: unknown }>,
 ): AsyncGenerator<string> {

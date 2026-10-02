@@ -3,7 +3,7 @@ import { printLine } from "../util/out.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
 
 /** `lib-easy version`: prints the version of the running lib-easy. */
-export async function runCommand(streams: Streams = processStreams): Promise<number> {
+export function runCommand(streams: Streams = processStreams): Promise<number> {
   printLine(libEasyVersion(), streams);
-  return 0;
+  return Promise.resolve(0);
 }
