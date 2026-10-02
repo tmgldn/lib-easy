@@ -1,7 +1,8 @@
 /**
  * The release flow behind `lib-easy pre-publish`: preconditions (main, clean,
- * level with remote), package.json sanity checks, `npm audit`,
- * semantic-release style version inference from the npm registry and
+ * remote configured, level with remote), package.json sanity checks,
+ * `npm audit`, semantic-release style version inference from the npm registry
+ * (with an ownership check when the name is already published) and
  * conventional commits, an interactive confirmation, then version bump,
  * changelog, clean reinstall, build, check-build, license banners, commit,
  * tag and push. `npm publish` is left to the user. `dryRun` plans the
@@ -32,8 +33,18 @@ export interface PublishedVersion {
   warning?: string;
 }
 
+export interface RegistryOwnership {
+  /** True when the current npm user may publish the package. */
+  owned: boolean;
+  /** A hard problem that must refuse the release, e.g. no npm login. */
+  error?: string;
+  /** A soft problem logged as a warning, e.g. no network. */
+  warning?: string;
+}
+
 export interface ReleaseDeps {
   resolvePublishedVersion: (name: string, root: string) => Promise<PublishedVersion>;
+  resolveRegistryOwnership: (name: string, root: string) => Promise<RegistryOwnership>;
   audit: (root: string) => Promise<void>;
   /**
    * Runs an npm subcommand (install, run, publish) from the project root.
@@ -86,6 +97,48 @@ export async function resolvePublishedVersion(
     version: null,
     warning: "could not reach the npm registry; treating the package as never published",
   };
+}
+
+/**
+ * Whether the current npm user may publish a name that already exists on the
+ * registry: a package owned by someone else would fail `npm publish` with
+ * E403 only after the release was committed and tagged, so it is refused
+ * up front. Unreachable registry answers degrade to a warning when offline
+ * and to a hard error when the registry is reachable.
+ */
+export async function resolveRegistryOwnership(
+  name: string,
+  root: string,
+): Promise<RegistryOwnership> {
+  const user = capture("npm", ["whoami"], { cwd: root });
+  if (user.status !== 0) {
+    if (await isOnline()) {
+      return { owned: false, error: "not logged into npm; run npm login before releasing" };
+    }
+    return {
+      owned: true,
+      warning: "could not reach the npm registry; skipping the ownership check",
+    };
+  }
+  const owners = capture("npm", ["owner", "ls", name], { cwd: root });
+  if (owners.status !== 0) {
+    if (await isOnline()) {
+      return {
+        owned: false,
+        error: `could not read the owners of "${name}" on the npm registry`,
+      };
+    }
+    return {
+      owned: true,
+      warning: "could not reach the npm registry; skipping the ownership check",
+    };
+  }
+  const listed = owners.stdout
+    .split("\n")
+    .map((line) => line.split("<")[0])
+    .map((owner) => (owner ?? "").trim().toLowerCase())
+    .filter((owner) => owner !== "");
+  return { owned: listed.includes(user.stdout.trim().toLowerCase()) };
 }
 
 /** Fails unless `npm audit` exits cleanly. */
@@ -214,6 +267,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const streams = options.streams ?? processStreams;
   const deps: ReleaseDeps = {
     resolvePublishedVersion,
+    resolveRegistryOwnership,
     audit: (root) => npmAudit(root, streams),
     npm: (args) => runAttached("npm", args, { cwd: root, streams }),
     ask: (prompt) => ask(prompt, streams),
@@ -245,28 +299,28 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     log("release: local has uncommitted files");
     return 1;
   }
-  if (status.remotes.length > 0) {
-    if (status.upstream === null) {
-      log("release: main must track origin/main");
+  if (status.remotes.length === 0) {
+    log("release: no git remote configured; add one before releasing (the release must be pushed)");
+    return 1;
+  }
+  if (status.upstream === null) {
+    log("release: main must track origin/main");
+    return 1;
+  }
+  if (status.ahead !== 0 || status.behind !== 0) {
+    log("release: local is not level with remote; push or pull first");
+    return 1;
+  }
+  if (!options.dryRun) {
+    log("release: fetching remotes");
+    const fetch = await runAttached("git", ["fetch", "--all", "--prune"], {
+      cwd: root,
+      streams,
+    });
+    if (fetch !== 0) {
+      log("release: git fetch failed");
       return 1;
     }
-    if (status.ahead !== 0 || status.behind !== 0) {
-      log("release: local is not level with remote; push or pull first");
-      return 1;
-    }
-    if (!options.dryRun) {
-      log("release: fetching remotes");
-      const fetch = await runAttached("git", ["fetch", "--all", "--prune"], {
-        cwd: root,
-        streams,
-      });
-      if (fetch !== 0) {
-        log("release: git fetch failed");
-        return 1;
-      }
-    }
-  } else {
-    log("release: no git remote configured; push steps will be skipped");
   }
 
   // package.json sanity checks.
@@ -298,6 +352,21 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   const published = await deps.resolvePublishedVersion(pkg.name ?? "", root);
   if (published.warning !== undefined) {
     log(`release: ${published.warning}`);
+  }
+  if (published.version !== null) {
+    const ownership = await deps.resolveRegistryOwnership(pkg.name ?? "", root);
+    if (ownership.error !== undefined) {
+      log(`release: ${ownership.error}`);
+      return 1;
+    }
+    if (ownership.warning !== undefined) {
+      log(`release: ${ownership.warning}`);
+    } else if (!ownership.owned) {
+      log(
+        `release: "${pkg.name}" is already owned by someone else on the npm registry; pick another name`,
+      );
+      return 1;
+    }
   }
   const prev = published.version ?? NEW_VERSION;
   let commits: Awaited<ReturnType<typeof getCommitsSinceLastTag>>;
@@ -393,17 +462,15 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     `tag v${next}`,
     () => runAttached("git", ["tag", "-a", `v${next}`, "-m", next], { cwd: root, streams }),
   ]);
-  if (status.remotes.length > 0) {
-    steps.push([
-      "push commits and tag",
-      () =>
-        runAttached("git", ["push"], { cwd: root, streams }).then((code) =>
-          code === 0
-            ? runAttached("git", ["push", "origin", `v${next}`], { cwd: root, streams })
-            : code,
-        ),
-    ]);
-  }
+  steps.push([
+    "push commits and tag",
+    () =>
+      runAttached("git", ["push"], { cwd: root, streams }).then((code) =>
+        code === 0
+          ? runAttached("git", ["push", "origin", `v${next}`], { cwd: root, streams })
+          : code,
+      ),
+  ]);
 
   try {
     for (const [description, action] of steps) {

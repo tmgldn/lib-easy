@@ -403,6 +403,21 @@ async function stageSeam(ctx: StageContext): Promise<void> {
 
   const store = new MockNpm({ publishedVersions: { seeded: "1.2.3" } });
   strictEqual(store.captureCommand(["show", "seeded", "version"]).stdout, "1.2.3\n");
+  strictEqual(store.captureCommand(["whoami"]).stdout, "tester\n", "whoami answers the logged-in user");
+  strictEqual(
+    store.captureCommand(["owner", "ls", "seeded"]).stdout,
+    "tester <tester@example.com>\n",
+    "an unscripted package is owned by whoami",
+  );
+  store.owners.set("seeded", ["someone-else"]);
+  strictEqual(
+    store.captureCommand(["owner", "ls", "seeded"]).stdout,
+    "someone-else <someone-else@example.com>\n",
+    "scripted owners answer",
+  );
+  const authless = new MockNpm();
+  authless.whoami = null;
+  strictEqual(authless.captureCommand(["whoami"]).status, 1, "a missing login fails whoami");
   const npmMock = new MockNpm();
   throws(() => npmMock.captureCommand(["show", "seeded"]), /unsupported argv/);
   await rejects(() => npmMock.runCommand(["install", "--extra"], ctx.root), /unsupported argv/);
@@ -510,6 +525,11 @@ async function stageInit(ctx: StageContext): Promise<void> {
   strictEqual(pkg.name, "demo-lib");
   strictEqual(pkg.devDependencies?.["lib-easy"], "^0.0.0");
   strictEqual(pkg.scripts?.["check-build"], "exit 1");
+  deepStrictEqual(
+    pkg.precommit,
+    [["lib/**/*.ts", "npx @biomejs/biome check --write"]],
+    "init must scaffold a precommit pipeline",
+  );
   await linkSelfInto(ctx.root);
   strictEqual(
     existsSync(join(ctx.root, "node_modules", "lib-easy", "package.json")),
@@ -1525,11 +1545,11 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   assertIncludes(logged(), "git fetch failed");
   git.fetchFails = false;
 
-  // A remote-less dry run plans the push-skip path.
+  // A remote-less repo refuses the release: the release must be pushed.
   git.remotes.length = 0;
   git.upstream = null;
-  strictEqual(await release({ dryRun: true }), 0, "the remote-less dry run must plan");
-  assertIncludes(logged(), "no git remote configured", "the push skip is announced");
+  strictEqual(await release({ dryRun: true }), 1, "the remote-less release must refuse");
+  assertIncludes(logged(), "no git remote configured", "the missing remote is a hard precondition");
   git.remotes.push("origin");
   resetGit();
 
@@ -1772,6 +1792,36 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   await npm.runCommand(["publish"], root);
   deepStrictEqual(npm.published, [{ name: "demo-lib", version: "0.1.0" }]);
   strictEqual(npm.publishedVersions.get("demo-lib"), "0.1.0", "the store must record the publish");
+
+  // A name owned by someone else on the registry refuses the release before
+  // any mutation, and the whoami/owner traffic is exactly the mock's.
+  npm.owners.set("demo-lib", ["someone-else"]);
+  git.commit("fix: attempt a release under a foreign name");
+  const foreignCallsBefore = npm.calls.length;
+  strictEqual(await release({ answer: "y" }), 1, "a foreign registry name must refuse");
+  assertIncludes(logged(), "already owned by someone else", "the ownership refusal is explained");
+  strictEqual((await readPkg(root)).version, "0.1.0", "the version must be untouched");
+  deepStrictEqual(git.tags, ["v0.1.0"], "no new tag may exist");
+  strictEqual(
+    hasCall(npm.calls.slice(foreignCallsBefore), ["whoami"]) &&
+      hasCall(npm.calls.slice(foreignCallsBefore), ["owner", "ls", "demo-lib"]),
+    true,
+    "the ownership check reads whoami and the owner list",
+  );
+  npm.owners.delete("demo-lib");
+
+  // A missing npm login refuses the release.
+  npm.whoami = null;
+  strictEqual(await release({ answer: "y" }), 1, "a missing npm login must refuse");
+  assertIncludes(logged(), "not logged into npm", "the missing login is explained");
+  npm.whoami = "tester";
+
+  // A failed owner listing refuses the release.
+  npm.ownerLsFails = true;
+  strictEqual(await release({ answer: "y" }), 1, "a failed owner listing must refuse");
+  assertIncludes(logged(), "could not read the owners", "the failed listing is explained");
+  npm.ownerLsFails = false;
+
   for (const call of [
     ["fetch", "--all", "--prune"],
     ["add", "-A"],

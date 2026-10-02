@@ -68,6 +68,7 @@ function packageJsonContent(options: InitOptions): string {
       "check-build": "exit 1",
       test: 'node --test "lib/**/*.test.ts"',
     },
+    precommit: [["lib/**/*.ts", "npx @biomejs/biome check --write"]],
     devDependencies: {
       "lib-easy": `^${options.libEasyVersion}`,
     },

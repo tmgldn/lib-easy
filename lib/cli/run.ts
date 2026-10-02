@@ -55,6 +55,10 @@ export async function run(argv: string[], streams: Streams = processStreams): Pr
     printErrLine(usage, streams);
     return 1;
   }
+  if (rest[0] === "--help" || rest[0] === "-h") {
+    printLine(usage, streams);
+    return 0;
+  }
   if (rest.length > 0) {
     printErrLine(`lib-easy: "${name}" takes no arguments`, streams);
     return 1;

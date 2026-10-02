@@ -57,7 +57,7 @@ const lintCheck: Check = {
     if (!existsSync(join(ctx.root, "biome.json"))) {
       throw new Error("biome.json not found");
     }
-    return runTool("biome", biomeBin(), ["check", "."], { cwd: ctx.root });
+    return runTool("biome", biomeBin(), ["check", ".", "--error-on-warnings"], { cwd: ctx.root });
   },
 };
 

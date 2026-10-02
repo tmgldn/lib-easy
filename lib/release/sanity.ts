@@ -28,6 +28,9 @@ export const MIN_README_LENGTH = 800;
 /** The minimum number of keywords for discoverability. */
 export const MIN_KEYWORDS = 7;
 
+/** A description must have at least this many characters to count as real. */
+export const MIN_DESCRIPTION_LENGTH = 10;
+
 export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | null): SanityResult {
   const errors: string[] = [];
   if (pkg.name === undefined) {
@@ -45,8 +48,8 @@ export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | nu
   if (pkg.engines?.node === undefined) {
     errors.push("package.json should specify the node version it is compatible with");
   }
-  if ((pkg.description?.length ?? 0) < 10) {
-    errors.push("package.json should have a short description");
+  if ((pkg.description?.length ?? 0) < MIN_DESCRIPTION_LENGTH) {
+    errors.push(`package.json should have a short description (${MIN_DESCRIPTION_LENGTH}+ chars)`);
   }
   if (pkg.keywords === undefined || pkg.keywords.length < MIN_KEYWORDS) {
     errors.push(`package.json should have at least ${MIN_KEYWORDS} keywords`);

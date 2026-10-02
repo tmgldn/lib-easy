@@ -8,7 +8,9 @@
  * failed tags and logs, failed pushes and tag collisions. `MockNpm` is a fake
  * registry: `npm show` answers from a local version store, `npm publish`
  * records the tarball and bumps the store, and audit/check-build are
- * scriptable. `ProcessRouter` is the spawn-seam executor wiring both into
+ * scriptable, as are the `npm whoami` / `npm owner ls` answers behind the
+ * release ownership check. `ProcessRouter` is the spawn-seam executor wiring
+ * both into
  * `useProcessExecutor`, passing everything else (tsc, biome, node) through to
  * the real child_process. Unknown git/npm argv forms throw, so the mocks can
  * never silently drift from what lib actually emits.
@@ -398,6 +400,12 @@ export class MockNpm {
   readonly published: MockPublish[] = [];
   auditVulnerable = false;
   checkBuild: MockCheckBuild = "ok";
+  /** The `npm whoami` answer; null simulates no login. */
+  whoami: string | null = "tester";
+  /** Registry owners per package name; unlisted packages are owned by whoami. */
+  readonly owners = new Map<string, string[]>();
+  /** Makes `npm owner ls` answer non-zero, for the ownership error path. */
+  ownerLsFails = false;
   /** Executes the project's real test suite when checkBuild is "real". */
   realCheckBuild?: (cwd: string) => Promise<number | null>;
 
@@ -415,6 +423,18 @@ export class MockNpm {
   /** Processes a captured npm invocation (`npm show <name> version`). */
   captureCommand(args: readonly string[]): CapturedResult {
     this.record(args);
+    if (args.length === 1 && args[0] === "whoami") {
+      return this.whoami === null
+        ? fail(1, "npm error code ENEEDAUTH\nnpm error need auth")
+        : ok(`${this.whoami}\n`);
+    }
+    if (args.length === 3 && args[0] === "owner" && args[1] === "ls") {
+      if (this.ownerLsFails) {
+        return fail(1, "npm error code E500");
+      }
+      const listed = this.owners.get(args[2] ?? "") ?? [this.whoami ?? "tester"];
+      return ok(listed.map((owner) => `${owner} <${owner}@example.com>\n`).join(""));
+    }
     if (args.length !== 3 || args[0] !== "show" || args[2] !== "version") {
       unsupportedNpm(args);
     }
