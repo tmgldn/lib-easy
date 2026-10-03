@@ -63,6 +63,9 @@ export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | nu
   if (pkg.scripts?.["check-build"] === undefined) {
     errors.push('package.json should include a "check-build" script');
   }
+  if (pkg.scripts?.prepublishOnly === undefined) {
+    errors.push('package.json should include a "prepublishOnly" script');
+  }
   if (readme === null || readme.length < MIN_README_LENGTH) {
     errors.push(`project should contain a README.md (with ${MIN_README_LENGTH}+ chars)`);
   }

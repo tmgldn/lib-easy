@@ -38,6 +38,7 @@ import {
 import { checkLayout } from "../check/layout.ts";
 import { allChecks } from "../check/registry.ts";
 import { runChecks } from "../check/run.ts";
+import { run as runCli } from "../cli/run.ts";
 import { commitMessageProblem, formatProblems, parseCommitMessage } from "../commit/commit.ts";
 import { diagnose } from "../doctor/doctor.ts";
 import { createFixture, type Fixture } from "../fixture/fixture.ts";
@@ -46,7 +47,7 @@ import { ensureGitRepo } from "../git/repo.ts";
 import { commitMsgHook, run as runCommitMsgBin } from "../hooks/commit-msg.ts";
 import { run as runPreCommitBin } from "../hooks/pre-commit.ts";
 import { run as runPrePushBin } from "../hooks/pre-push.ts";
-import { initProject, libEasyRoot, linkSelfInto } from "../init/init.ts";
+import { initProject, libEasyRoot, libEasyVersion, linkSelfInto } from "../init/init.ts";
 import { validateNpmName } from "../init/npmName.ts";
 import { globToRegex, shellEscape } from "../precommit/glob.ts";
 import { instructionsToPipelines, normalizeGlob } from "../precommit/pipelines.ts";
@@ -75,10 +76,19 @@ import {
 import {
   compareVersions,
   installedLibEasyVersion,
-  pendingCodemods,
-  runPendingCodemods,
+  migrations,
+  pendingMigrations,
+  projectTemplateOptions,
+  runPendingMigrations,
   updateDependencyRange,
-} from "../upgrade/codemods.ts";
+} from "../upgrade/migrations.ts";
+import {
+  mergeAdditions,
+  readTemplateTree,
+  renderTemplate,
+  type TemplateOptions,
+  templateAdditions,
+} from "../upgrade/templates.ts";
 import { ask } from "../util/ask.ts";
 import { dependencyBin } from "../util/bins.ts";
 import { readJson, writeJson } from "../util/json.ts";
@@ -111,6 +121,10 @@ const BUILD_FAILED = /build failed while running tsc/;
 const NO_BUILD_CONFIG = /tsconfig.build.json not found/;
 const GIT_LOG_FAILED = /git log failed/;
 const GIT_TAG_FAILED = /git tag failed/;
+const ONLY_JSON_UPDATES = /only \.json files can update/;
+const NO_TEMPLATE_TREE = /no template tree/;
+const NOT_A_VERSION_DIR = /is not a version directory/;
+const UNKNOWN_TEMPLATE_TOKEN = /unknown template token/;
 const RELEASE_NOTES_SECTIONS =
   /^# Major changes \(breaking\)\n\n- feat!: a break\n\n# Feature updates\n\n- feat: a feature\n\n# Other commits\n\n- fix: a fix\n- unknown: not conventional\n$/;
 const FEATURES_SECTION =
@@ -123,6 +137,7 @@ interface ConsumerPackageJson extends Record<string, unknown> {
   dependencies?: Record<string, string>;
   scripts?: Record<string, string>;
   precommit?: unknown;
+  allowScripts?: unknown;
   license?: string;
   homepage?: string;
   description?: string;
@@ -522,8 +537,9 @@ async function stageInit(ctx: StageContext): Promise<void> {
     assertValid(validateNpmName(name).errors, `"${name}" must be a valid package name`);
   }
 
-  // initProject scaffolds the consumer; a rerun writes nothing.
-  const written = await initProject(ctx.root, { name: "demo-lib", libEasyVersion: "0.0.0" });
+  // initProject runs the seed migration chain: every file comes from the
+  // template tree, folded up to the running version. A rerun writes nothing.
+  const written = await initProject(ctx.root, { name: "demo-lib", libEasyVersion: "0.3.0" });
   for (const file of [
     "package.json",
     "tsconfig.json",
@@ -539,15 +555,19 @@ async function stageInit(ctx: StageContext): Promise<void> {
     strictEqual(existsSync(join(ctx.root, file)), true, `init must leave ${file} on disk`);
   }
   deepStrictEqual(
-    await initProject(ctx.root, { name: "demo-lib", libEasyVersion: "0.0.0" }),
+    await initProject(ctx.root, { name: "demo-lib", libEasyVersion: "0.3.0" }),
     [],
     "rerun must be a no-op",
   );
 
   const pkg = await readPkg(ctx.root);
   strictEqual(pkg.name, "demo-lib");
-  strictEqual(pkg.devDependencies?.["lib-easy"], "^0.0.0");
+  strictEqual(pkg.devDependencies?.["lib-easy"], "^0.3.0");
   strictEqual(pkg.scripts?.["check-build"], "exit 1");
+  strictEqual(pkg.scripts?.dev, "lib-easy dev");
+  strictEqual(pkg.scripts?.coverage, "lib-easy coverage");
+  strictEqual(pkg.scripts?.prepublishOnly, "lib-easy pre-publish");
+  deepStrictEqual(pkg.allowScripts, { "lib-easy": "*" }, "init must allow lib-easy's scripts");
   deepStrictEqual(
     pkg.precommit,
     [["lib/**/*.ts", "npx @biomejs/biome check --write"]],
@@ -560,11 +580,28 @@ async function stageInit(ctx: StageContext): Promise<void> {
     "init must link lib-easy",
   );
 
+  // An older pin seeds the project with the templates of its own era only.
+  const legacy = await ctx.temp();
+  const legacyWritten = await initProject(legacy.root, {
+    name: "legacy-lib",
+    libEasyVersion: "0.0.0",
+  });
+  strictEqual(
+    legacyWritten.includes("package.json") && !legacyWritten.includes("tsconfig.build.json"),
+    true,
+    "the 0.0.0 chain has no build config yet",
+  );
+  const legacyPkg = await readPkg(legacy.root);
+  strictEqual(legacyPkg.devDependencies?.["lib-easy"], "^0.0.0");
+  strictEqual(legacyPkg.allowScripts, undefined, "allowScripts arrives with the 0.3.0 migration");
+  strictEqual(legacyPkg.scripts?.coverage, undefined);
+  strictEqual(legacyPkg.scripts?.prepublishOnly, undefined);
+
   // A scoped name strips the scope from the generated bin.
   const scoped = await ctx.temp();
   const scopedWritten = await initProject(scoped.root, {
     name: "@scope/demo-lib",
-    libEasyVersion: "0.1.0",
+    libEasyVersion: "0.3.0",
   });
   strictEqual(scopedWritten.includes("package.json"), true);
   const scopedPkg = await readPkg(scoped.root);
@@ -730,6 +767,32 @@ function stageCommitLint(): void {
   strictEqual(footerLookalike.commit?.footers.length, 0, "a footer-like body line stays body text");
   const breakingFooter = parseCommitMessage("feat!: x\n\nBREAKING-CHANGE: other token");
   strictEqual(breakingFooter.commit?.breaking, true, "BREAKING-CHANGE also marks breaking");
+}
+
+async function stageCli(): Promise<void> {
+  // The empty command is the help: the running version on its own line, then
+  // the usage. The dedicated help and version commands are gone.
+  const bare = fakeConsole();
+  strictEqual(await runCli([], bare), 0, "the empty command must succeed as the help");
+  const bareText = bare.out.join("");
+  assertIncludes(bareText, `lib-easy@${libEasyVersion()}`, "help names the running version");
+  assertIncludes(bareText, "usage: lib-easy <command>", "help prints the usage");
+  assertIncludes(bareText, "coverage    run the tests with coverage", "usage lists coverage");
+  const helped = fakeConsole();
+  strictEqual(await runCli(["check", "--help"], helped), 0, "--help prints the usage");
+  assertIncludes(
+    helped.out.join(""),
+    `lib-easy@${libEasyVersion()}`,
+    "--help also names the version",
+  );
+  for (const gone of ["help", "version"]) {
+    const unknown = fakeConsole();
+    strictEqual(await runCli([gone], unknown), 1, `"${gone}" is no longer a command`);
+    assertIncludes(unknown.err.join(""), `unknown command "${gone}"`);
+  }
+  const args = fakeConsole();
+  strictEqual(await runCli(["check", "extra"], args), 1, "commands take no arguments");
+  assertIncludes(args.err.join(""), '"check" takes no arguments');
 }
 
 async function stagePrecommit(ctx: StageContext): Promise<void> {
@@ -1267,7 +1330,7 @@ async function stageDoctor(ctx: StageContext): Promise<void> {
   const biomeConfig = await readFile(join(root, "biome.json"), "utf8");
   const tsConfig = await readFile(join(root, "tsconfig.json"), "utf8");
 
-  // A clean report on the healthy fixture.
+  // A clean report on the healthy fixture: the pin is fully migrated.
   for (const name of [
     "biome extends",
     "tsconfig extends",
@@ -1280,8 +1343,25 @@ async function stageDoctor(ctx: StageContext): Promise<void> {
   }
   assertIncludes(
     (await finding("migrations")).message,
-    "1 pending migration",
-    "the 0.0.0 pin has a pending migration",
+    "no pending migrations",
+    "the healthy fixture has no pending migrations",
+  );
+  // An old pin reports exactly the migrations between it and the running version.
+  const pinned = await ctx.temp();
+  await pinned.write("package.json", '{ "devDependencies": { "lib-easy": "^0.0.0" } }\n');
+  const pinnedFinding = (await diagnose(pinned.root)).find((entry) => entry.name === "migrations");
+  const running = libEasyVersion();
+  const expected = await pendingMigrations("0.0.0", running);
+  strictEqual(pinnedFinding !== undefined, true, "doctor must report a migrations finding");
+  assertIncludes(
+    pinnedFinding?.message ?? "",
+    `${expected.length} pending migration(s)`,
+    "an old pin reports the pending count",
+  );
+  assertIncludes(
+    pinnedFinding?.message ?? "",
+    "run `lib-easy upgrade`",
+    "the pending report names the fix",
   );
 
   // Broken configs, each reported and restored.
@@ -1369,27 +1449,32 @@ async function stageDoctor(ctx: StageContext): Promise<void> {
 async function stageUpgrade(ctx: StageContext): Promise<void> {
   const root = ctx.root;
 
-  // Version comparison and codemod selection boundaries.
+  // Version comparison and migration selection boundaries.
   strictEqual(compareVersions("1.2.3", "1.2.3"), 0);
   strictEqual(compareVersions("1.2.3", "1.2.4") < 0, true);
   strictEqual(compareVersions("2.0.0", "1.9.9") > 0, true);
-  const running = JSON.parse(readFileSync(join(libEasyRoot(), "package.json"), "utf8")) as {
-    version?: string;
-  };
+  const options: TemplateOptions = { name: "demo-lib", libEasyVersion: "0.3.0" };
   deepStrictEqual(
-    pendingCodemods("0.0.1", running.version ?? "0.1.0"),
+    (await pendingMigrations("0.3.0", "0.3.0")).map((migration) => migration.description),
     [],
     "the installed version is exclusive",
   );
-  strictEqual(
-    pendingCodemods("0.0.0", running.version ?? "0.1.0").length,
-    1,
-    "the 0.0.1 codemod is pending from 0.0.0",
+  deepStrictEqual(
+    (await pendingMigrations("0.0.0", "0.3.0")).map(
+      (migration) => `${migration.version} ${migration.description}`,
+    ),
+    ["0.0.1 create tsconfig.build.json", "0.3.0 update package.json"],
+    "the pending chain from 0.0.0 creates then updates",
   );
   deepStrictEqual(
-    pendingCodemods("0.2.0", "0.1.0"),
+    (await pendingMigrations("0.0.1", "0.3.0")).map((migration) => migration.description),
+    ["update package.json"],
+    "the build config is not pending from 0.0.1",
+  );
+  deepStrictEqual(
+    await pendingMigrations("0.3.0", "0.2.0"),
     [],
-    "codemods newer than the running version are not pending",
+    "migrations newer than the running version are not pending",
   );
 
   // The installed version, from every manifest shape.
@@ -1420,35 +1505,181 @@ async function stageUpgrade(ctx: StageContext): Promise<void> {
     "a range without a version pins nothing",
   );
 
-  // The fixture: the 0.0.0 pin gets the codemod and the range bump.
-  strictEqual(await installedLibEasyVersion(root), "0.0.0");
+  // The fixture: fully migrated, so rerunning the whole chain changes nothing.
+  strictEqual(await installedLibEasyVersion(root), "0.3.0");
   strictEqual(
     existsSync(join(root, "tsconfig.build.json")),
     true,
     "the fixture already has the build config",
   );
-  const notes = await runPendingCodemods(root, "0.0.0", running.version ?? "0.1.0");
   deepStrictEqual(
-    notes,
-    ["0.0.1: tsconfig.build.json already present"],
-    "an existing file is left alone",
+    await runPendingMigrations(root, "0.0.0", "0.3.0", options),
+    [],
+    "an already-migrated project is left alone",
   );
+
+  // A legacy project: the build config is created, then package.json gains the
+  // keys the 0.3.0 template adds, keeping everything the project defines.
+  const legacy = await ctx.temp();
+  await legacy.write(
+    "package.json",
+    '{ "name": "legacy-lib", "devDependencies": { "lib-easy": "^0.0.0" } }\n',
+  );
+  const legacyOptions: TemplateOptions = { name: "legacy-lib", libEasyVersion: "0.3.0" };
+  deepStrictEqual(
+    await runPendingMigrations(legacy.root, "0.0.0", "0.3.0", legacyOptions),
+    ["0.0.1: tsconfig.build.json", "0.3.0: package.json"],
+    "the legacy chain creates then updates",
+  );
+  const legacyPkg = await readPkg(legacy.root);
+  strictEqual(legacyPkg.name, "legacy-lib", "the update keeps the project's own fields");
+  strictEqual(legacyPkg.devDependencies?.["lib-easy"], "^0.0.0");
+  deepStrictEqual(legacyPkg.allowScripts, { "lib-easy": "*" });
+  strictEqual(legacyPkg.scripts?.coverage, "lib-easy coverage");
+  strictEqual(legacyPkg.scripts?.prepublishOnly, "lib-easy pre-publish");
+  strictEqual(legacyPkg.scripts?.build, undefined, "only template additions are merged");
+  deepStrictEqual(
+    await runPendingMigrations(legacy.root, "0.0.0", "0.3.0", legacyOptions),
+    [],
+    "the migrated project is stable",
+  );
+
+  // An empty allowScripts object lacks the nested key, so it merges back in.
+  await writePkg(legacy.root, { ...legacyPkg, allowScripts: {} });
+  deepStrictEqual(
+    await runPendingMigrations(legacy.root, "0.0.0", "0.3.0", legacyOptions),
+    ["0.3.0: package.json"],
+    "a nested missing key is merged",
+  );
+  deepStrictEqual((await readPkg(legacy.root)).allowScripts, { "lib-easy": "*" });
+
+  // apply is defensive: nothing left to add answers with no touched paths.
+  const updateEntry = (await migrations()).find(
+    (migration) => migration.description === "update package.json",
+  );
+  strictEqual(updateEntry !== undefined, true, "the registry carries the package.json update");
+  deepStrictEqual(await updateEntry?.apply(legacy.root, legacyOptions), []);
+
+  // An unparseable or non-object package.json cannot take the update.
+  const unparseable = await ctx.temp();
+  await unparseable.write("package.json", "not json\n");
+  deepStrictEqual(
+    await runPendingMigrations(unparseable.root, "0.0.0", "0.3.0", options),
+    ["0.0.1: tsconfig.build.json"],
+    "an unparseable manifest only takes the create migrations",
+  );
+  const scalar = await ctx.temp();
+  await scalar.write("package.json", "42\n");
+  deepStrictEqual(
+    await runPendingMigrations(scalar.root, "0.2.0", "0.3.0", options),
+    [],
+    "a non-object manifest cannot be migrated",
+  );
+
+  // A missing package.json is written wholesale from the new template.
   const fresh = await ctx.temp();
-  await fresh.write("package.json", '{ "devDependencies": { "lib-easy": "^0.0.0" } }\n');
+  const freshOptions: TemplateOptions = { name: "fresh-lib", libEasyVersion: "0.3.0" };
   deepStrictEqual(
-    await runPendingCodemods(fresh.root, "0.0.0", running.version ?? "0.1.0"),
-    ["0.0.1: created tsconfig.build.json"],
-    "the codemod creates the missing build config",
+    await runPendingMigrations(fresh.root, "0.2.0", "0.3.0", freshOptions),
+    ["0.3.0: package.json"],
+    "a missing manifest is created from the template",
   );
+  strictEqual((await readPkg(fresh.root)).name, "fresh-lib");
   strictEqual(
-    await updateDependencyRange(root, running.version ?? "0.1.0"),
+    (await readPkg(fresh.root)).devDependencies?.["lib-easy"],
+    "^0.3.0",
+    "the rendered manifest pins the running version",
+  );
+
+  // The template engine: rendering, additions, and the merge primitives.
+  strictEqual(
+    renderTemplate("{{name}} {{binName}} {{libEasyVersion}}", {
+      name: "@scope/demo-lib",
+      libEasyVersion: "0.3.0",
+    }),
+    "@scope/demo-lib demo-lib 0.3.0",
+    "tokens render, and scopes drop from bin names",
+  );
+  throws(() => renderTemplate("{{nonsense}}", options), UNKNOWN_TEMPLATE_TOKEN);
+  deepStrictEqual(templateAdditions({ a: 1 }, { a: 1 }), null, "identical templates add nothing");
+  deepStrictEqual(
+    templateAdditions({ a: 1 }, { a: 1, b: { c: 2 } }),
+    { b: { c: 2 } },
+    "added keys are collected recursively",
+  );
+  deepStrictEqual(
+    templateAdditions({ a: {}, b: {} }, { a: { x: 1 }, b: { y: 2 } }),
+    { a: { x: 1 }, b: { y: 2 } },
+    "several nested additions collect into one additions object",
+  );
+  deepStrictEqual(templateAdditions("x", "y"), null, "non-objects add nothing");
+  deepStrictEqual(templateAdditions([1], [1, 2]), null, "arrays never merge");
+  const mergeTarget = { a: 1, nested: { keep: true } };
+  strictEqual(
+    mergeAdditions(mergeTarget, { nested: { added: 2 } }, true),
     true,
-    "the range must be rewritten",
+    "the dry run reports a missing key",
   );
+  deepStrictEqual(mergeTarget, { a: 1, nested: { keep: true } }, "the dry run writes nothing");
+  strictEqual(mergeAdditions(mergeTarget, { nested: { added: 2 } }, false), true);
+  deepStrictEqual(mergeTarget, { a: 1, nested: { keep: true, added: 2 } });
   strictEqual(
-    (await readPkg(root)).devDependencies?.["lib-easy"],
-    `^${running.version ?? "0.1.0"}`,
+    mergeAdditions(mergeTarget, { nested: { added: 2 } }, false),
+    false,
+    "nothing left to add",
   );
+
+  // The tree walk refuses everything that is not a #.#.# directory.
+  const noTree = await ctx.temp();
+  await rejects(() => readTemplateTree(join(noTree.root, "missing")), NO_TEMPLATE_TREE);
+  const strayDir = await ctx.temp();
+  await strayDir.write("not-a-version/file.txt", "x\n");
+  await rejects(() => readTemplateTree(strayDir.root), NOT_A_VERSION_DIR);
+  const strayFile = await ctx.temp();
+  await strayFile.write("stray.txt", "x\n");
+  await rejects(() => readTemplateTree(strayFile.root), NOT_A_VERSION_DIR);
+  const updatedText = await ctx.temp();
+  await updatedText.writeTree({
+    "0.0.0/notes.txt": "one\n",
+    "0.1.0/notes.txt": "two\n",
+  });
+  await rejects(() => pendingMigrations("0.0.0", "0.1.0", updatedText.root), ONLY_JSON_UPDATES);
+  const tokenTree = await ctx.temp();
+  await tokenTree.write("0.1.0/broken.txt", "{{oops}}\n");
+  const tokenTarget = await ctx.temp();
+  await rejects(
+    () =>
+      runPendingMigrations(tokenTarget.root, "0.0.0", "0.1.0", {
+        ...options,
+        templatesRoot: tokenTree.root,
+      }),
+    UNKNOWN_TEMPLATE_TOKEN,
+  );
+
+  // Template options for an existing project: its manifest name when it has one.
+  deepStrictEqual(
+    await projectTemplateOptions(legacy.root),
+    { name: "legacy-lib", libEasyVersion: libEasyVersion() },
+    "the project name comes from its manifest",
+  );
+  const unnamed = await ctx.temp();
+  const unnamedOptions = await projectTemplateOptions(unnamed.root);
+  strictEqual(
+    typeof unnamedOptions.name === "string" && unnamedOptions.name !== "",
+    true,
+    "a project without a manifest falls back to the directory name",
+  );
+  deepStrictEqual(unnamedOptions.libEasyVersion, libEasyVersion());
+  const unreadable = await ctx.temp();
+  await unreadable.write("package.json", "not json\n");
+  strictEqual(
+    (await projectTemplateOptions(unreadable.root)).name !== "",
+    true,
+    "an unreadable manifest keeps the directory name",
+  );
+
+  strictEqual(await updateDependencyRange(root, "0.3.0"), true, "the range must be rewritten");
+  strictEqual((await readPkg(root)).devDependencies?.["lib-easy"], "^0.3.0");
   strictEqual(
     await updateDependencyRange((await ctx.temp()).root, "1.0.0"),
     false,
@@ -1648,6 +1879,13 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
       },
       "check-build",
     ],
+    [
+      "prepublishOnly script",
+      (manifest) => {
+        Reflect.deleteProperty(manifest.scripts ?? {}, "prepublishOnly");
+      },
+      "prepublishOnly",
+    ],
   ];
   for (const [label, breakPkg, error] of sanityCases) {
     const broken = structuredClone(canonical);
@@ -1677,9 +1915,14 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   git.logFails = false;
 
   // Nothing new since the last tag.
-  git.createTag("v0.1.0");
+  git.createTag("v0.0.9");
   strictEqual(await release({}), 1, "publish must fail with no new commits");
   assertIncludes(logged(), "no new commits since the last release");
+  // A tree already tagged as its own version is a prepared release: with
+  // prepublishOnly wired to lib-easy, npm publish re-runs this very flow.
+  git.createTag("v0.1.0");
+  strictEqual(await release({}), 0, "a prepared release must proceed");
+  assertIncludes(logged(), "already prepared", "the prepared release is announced");
   git.tags.length = 0;
 
   // A declined confirmation aborts without touching anything.
@@ -1993,6 +2236,7 @@ test("lib-easy e2e: init, hooks, commit lint, precommit, check, build, changelog
     await stage("init", () => stageInit(ctx));
     await stage("hooks", () => stageHooks(ctx));
     await stage("seam", () => stageSeam(ctx));
+    await stage("cli", () => stageCli());
     await stage("commitLint", () => stageCommitLint());
     await stage("precommit", () => stagePrecommit(ctx));
     await stage("check", () => stageCheck(ctx));

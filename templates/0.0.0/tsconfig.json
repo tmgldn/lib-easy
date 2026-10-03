@@ -1,0 +1,4 @@
+{
+  "extends": "lib-easy/tsconfig.json",
+  "include": ["cli/**/*.ts", "lib/**/*.ts"]
+}

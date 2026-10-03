@@ -1,52 +1,51 @@
 import { errorMessage, printErrLine, printLine } from "../util/out.ts";
+import { libEasyVersion } from "../util/self.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
 import { runCommand as build } from "./build.ts";
 import { runCommand as check } from "./check.ts";
+import { runCommand as coverage } from "./coverage.ts";
 import { runCommand as dev } from "./dev.ts";
 import { runCommand as doctor } from "./doctor.ts";
 import { runCommand as init } from "./init.ts";
 import { runCommand as prePublish } from "./pre-publish.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
-import { runCommand as version } from "./version.ts";
 
 type CommandFn = (streams: Streams) => number | Promise<number>;
 
-/** Prints the usage; the exit code distinguishes `help` from a bare invocation. */
+/** Prints the version line and the usage. The empty command is the help. */
 function help(streams: Streams): number {
+  printLine(`lib-easy@${libEasyVersion()}`, streams);
   printLine(usage, streams);
   return 0;
 }
 
 const commands: Record<string, CommandFn> = {
-  help,
   init,
   check,
   doctor,
   upgrade,
   build,
   dev,
-  version,
+  coverage,
   "pre-publish": prePublish,
 };
 
 const usage = `usage: lib-easy <command>
 
 commands:
-  help        print this usage
   init        initialise a lib project in the current directory
   check       run every check (this is the CI)
   doctor      sanity-check the toolchain state
-  upgrade     upgrade lib-easy and run registered codemods
+  upgrade     upgrade lib-easy and run pending migrations
   build       build ESM + .d.ts output and CLI bins
-  dev         run tests in watch mode with coverage
-  version     print the running lib-easy version
+  dev         run tests in watch mode
+  coverage    run the tests with coverage
   pre-publish run the release flow up to, but not including, npm publish`;
 
 function dispatch(argv: string[], streams: Streams): number | Promise<number> {
   const [name, ...rest] = argv;
   if (name === undefined) {
-    printLine(usage, streams);
-    return 1;
+    return help(streams);
   }
   const command = commands[name];
   if (command === undefined) {
@@ -55,8 +54,7 @@ function dispatch(argv: string[], streams: Streams): number | Promise<number> {
     return 1;
   }
   if (rest[0] === "--help" || rest[0] === "-h") {
-    printLine(usage, streams);
-    return 0;
+    return help(streams);
   }
   if (rest.length > 0) {
     printErrLine(`lib-easy: "${name}" takes no arguments`, streams);

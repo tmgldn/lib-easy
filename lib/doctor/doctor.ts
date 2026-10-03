@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOOK_NAMES, HOOKS_DIR, readHooksPath } from "../git/hooks.ts";
-import { libEasyVersion } from "../init/init.ts";
-import { installedLibEasyVersion, pendingCodemods } from "../upgrade/codemods.ts";
+import { installedLibEasyVersion, pendingMigrations } from "../upgrade/migrations.ts";
+import { libEasyVersion } from "../util/self.ts";
 
 export interface DoctorFinding {
   name: string;
@@ -115,7 +115,7 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
   });
 
   const installed = await installedLibEasyVersion(root);
-  const pending = installed === null ? [] : pendingCodemods(installed, libEasyVersion());
+  const pending = installed === null ? [] : await pendingMigrations(installed, libEasyVersion());
   findings.push({
     name: "migrations",
     ok: true,
@@ -123,7 +123,7 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
       pending.length === 0
         ? "no pending migrations"
         : `${pending.length} pending migration(s): ${pending
-            .map((codemod) => `${codemod.version} (${codemod.description})`)
+            .map((migration) => `${migration.version} (${migration.description})`)
             .join("; ")}; run \`lib-easy upgrade\``,
   });
 

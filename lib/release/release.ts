@@ -383,6 +383,16 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     return 1;
   }
   if (commits.length === 0) {
+    // With package.json wiring prepublishOnly to lib-easy, the flow re-runs
+    // inside npm publish right after the release commit; a tree already tagged
+    // as its own version is a prepared release, not a refusal.
+    if (typeof pkg.version === "string" && pkg.version !== "") {
+      const prepared = capture("git", ["tag", "--list", `v${pkg.version}`], { cwd: root });
+      if (prepared.status === 0 && prepared.stdout.trim() === `v${pkg.version}`) {
+        log(`release: v${pkg.version} is already prepared; ready for npm publish`);
+        return 0;
+      }
+    }
     log("release: no new commits since the last release");
     return 1;
   }

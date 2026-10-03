@@ -52,15 +52,21 @@ The layout structure is fixed, and it is machine-enforced by lib-easy checks, no
 - The dev environment is minimum: node >= 20.1.0 (for --experimental-test-coverage)
 - All logic in .scripts folders is moved into this package, except check-build, which is project specific.
 - Repo has scripts:
-  - `"dev": "lib-easy dev"` (runs `node --test --watch`, printing coverage if possible)
+  - `"dev": "lib-easy dev"` (runs `node --test --watch`)
+  - `"coverage": "lib-easy coverage"` (runs `node --test --experimental-test-coverage`)
   - `"build": "lib-easy build"`
   - `"check-build": "exit 1"` — deliberate tripwire, forcing each lib to implement its own
     project-specific check-build
+  - `"prepublishOnly": "lib-easy pre-publish"` — `npm publish` runs the release flow itself
+- The project package.json carries `"allowScripts": { "lib-easy": "*" }`, allowing lib-easy's lifecycle
+  scripts for every version
 - Build output is **ESM only**, with `.d.ts` type declarations. No CJS output, no bundling.
 
 The lib-easy repository itself does not dogfood: it runs from source (`node lib/cli/run.ts ...`)
 instead of installing itself, because its e2e suite already exercises the whole consumer surface.
-Its scripts therefore call node directly, and it keeps no self-link, postinstall, or git hooks.
+Its scripts therefore call node directly, and it keeps no self-link, postinstall, or git hooks. The
+repo also carries the template tree itself, shipped in the package `files`: its own biome check
+excludes it with a `!templates` negation, because the template files scaffold other projects.
 
 ### Layout enforcement
 
@@ -70,29 +76,58 @@ The layout rules above are checked by lib-easy (as part of `npx lib-easy check`)
   third-party AST tools)
 - test files match `lib/**/*.test.ts` — no tests elsewhere, no non-test files matching that pattern
 - no `.scripts` folders exist in consumer repos; their logic belongs in lib-easy
+- `templates` folders are skipped by the layout walk, the typecheck and the lint: they hold files that
+  scaffold other projects (lib-easy's own template tree is the canonical example)
+
+## Templates and migrations
+
+Everything lib-easy writes into a consumer project comes from the template tree at
+`templates/[version]/[path]/[to]/[file.ext]`: the seed files a fresh init scaffolds, and every later
+change to them. The tree ships with the package.
+
+- A path templated for the first time generates a **create** migration: it writes the file when the
+  project is missing it, and never overwrites an existing file.
+- A path templated again in a later version generates an **update** migration. Only `.json` paths can
+  update: the migration adds exactly the key paths the new template has over the previous one,
+  keeping every key the project already defines (a user-restricted value is never overwritten).
+- A migration is a pair of async functions: `canApply(root, options)` reports whether the project
+  needs it and can take it, `apply(root, options)` applies it and returns the touched paths.
+- `init` is the initial seed migration run: it applies every migration up to the running version, so
+  a fresh project and an upgraded one converge on the same files. `upgrade` applies the migrations
+  between the installed and the running version; `doctor` reports them as pending.
+
+Template files render the `{{name}}`, `{{binName}}` and `{{libEasyVersion}}` tokens; an unknown
+token refuses loudly.
 
 ## Scripts exposed by `npx lib-easy`
 
-- npx lib-easy init - initialises a lib project
+- npx lib-easy init - initialises a lib project in the current directory
   - config files extend a config file in lib-easy to the maximum extent, using the native `extends`
     functionality of biome.json and tsconfig.json. typescript and biome are subdevdeps of lib-easy
-- npx lib-easy dev - runs `node --test --watch` over the test glob, printing coverage if possible
+  - it adds `allowScripts` for all lib-easy versions, then runs `npm install` itself
+- npx lib-easy dev - runs `node --test --watch` over the test glob
+- npx lib-easy coverage - runs the tests with `--experimental-test-coverage`
 - npx lib-easy build - builds the ESM output with `.d.ts` declarations and generated bin files
 - npx lib-easy check - runs every check in one aggregate command. There is no external CI, so this is
   the CI: the pre-push hook and the pre-publish flow run it
-- npx lib-easy version - prints the version of the running lib-easy
 - npx lib-easy pre-publish - the release flow: preconditions (main, clean, level with the remote),
   package.json sanity, `npm audit`, semver inference from the registry version plus the conventional
   commits since the last `v#.#.#` tag, interactive confirmation, version bump, CHANGELOG section
   (generated from conventional commits, pure string work with Node built-ins), clean reinstall,
-  build, check-build, license banners, commit, tag, push. It stops there; `npm publish` is run by
-  the user afterwards
+  build, check-build, license banners, commit, tag, push. It stops there; `npm publish` is run by the
+  user afterwards — usually through the `prepublishOnly` script, which re-runs this flow. A tree
+  already tagged as its own version is a prepared release and proceeds straight to the publish
 - npx lib-easy doctor - sanity checks everything, including:
   - biome.json and tsconfig.json actually extend the lib-easy configs
   - `check-build` is implemented (no longer the `exit 1` tripwire)
   - git hooks are installed via `core.hooksPath` and point at files generated by lib-easy
-- npx lib-easy upgrade - upgrades to the latest version of lib-easy, including running any codemods/migrations needed
-  - codemods live in a registry keyed on the installed version, and `doctor` reports pending migrations
+  - pending migrations between the installed and the running version
+- npx lib-easy upgrade - upgrades to the latest version of lib-easy, including running any migrations
+  needed
+  - migrations are generated from the template tree (see above), keyed on the version that ships
+    them, and `doctor` reports the pending ones
+
+The empty command is the help: it prints `lib-easy@{version}` on the first line, then the usage.
 
 ## Code style
 

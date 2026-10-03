@@ -22,7 +22,8 @@
   "files": [
     "dist",
     "tsconfig.json",
-    "biome.json"
+    "biome.json",
+    "templates"
   ],
   "engines": {
     "node": ">=20.1.0"
@@ -38,9 +39,11 @@
     "release"
   ],
   "scripts": {
-    "dev": "node --test --watch --experimental-test-coverage \"lib/**/*.test.ts\"",
+    "dev": "node --test --watch \"lib/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage \"lib/**/*.test.ts\"",
     "build": "node lib/cli/run.ts build",
     "pre-publish": "node lib/cli/run.ts pre-publish",
+    "prepublishOnly": "node lib/cli/run.ts pre-publish",
     "check-build": "node lib/e2e/gate.ts",
     "test": "node --test \"lib/**/*.test.ts\""
   },

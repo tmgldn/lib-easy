@@ -58,10 +58,10 @@ const COMPILER_API =
 const EXCLUDED_BRANCH_GROUPS: readonly ExcludedGroup[] = [
   { file: "lib/build/build.ts", lines: [58], reason: FALLBACK },
   { file: "lib/build/build.ts", lines: [61, 62], reason: COMPILER_API },
-  { file: "lib/check/layout.ts", lines: [68], reason: FALLBACK },
+  { file: "lib/check/layout.ts", lines: [70], reason: FALLBACK },
   {
     file: "lib/check/layout.ts",
-    lines: [69],
+    lines: [71],
     reason: "parse miss continue: parseFiles maps every file it was given",
   },
   {
@@ -69,12 +69,6 @@ const EXCLUDED_BRANCH_GROUPS: readonly ExcludedGroup[] = [
     lines: [89, 92, 149, 183, 184, 185, 203, 223, 229, 234, 250, 279],
     reason: FALLBACK,
   },
-  {
-    file: "lib/init/init.ts",
-    lines: [128],
-    reason: "package-root walk hit the filesystem root: only reachable outside any package",
-  },
-  { file: "lib/init/init.ts", lines: [138], reason: FALLBACK },
   { file: "lib/init/npmName.ts", lines: [61, 67], reason: FALLBACK },
   { file: "lib/precommit/glob.ts", lines: [16], reason: FALLBACK },
   { file: "lib/precommit/precommit.ts", lines: [23, 53, 82], reason: FALLBACK },
@@ -90,6 +84,12 @@ const EXCLUDED_BRANCH_GROUPS: readonly ExcludedGroup[] = [
   },
   { file: "lib/release/sandbox.ts", lines: [304], reason: NON_ERROR },
   { file: "lib/release/version.ts", lines: [25, 26, 27], reason: FALLBACK },
+  {
+    file: "lib/util/self.ts",
+    lines: [17],
+    reason: "package-root walk hit the filesystem root: only reachable outside any package",
+  },
+  { file: "lib/util/self.ts", lines: [27], reason: FALLBACK },
   { file: "lib/util/tsc.ts", lines: [40, 53], reason: COMPILER_API },
 ];
 

@@ -43,7 +43,7 @@
     }
   },
   "files": {
-    "includes": ["cli/**", "lib/**", "*.json"]
+    "includes": ["cli/**", "lib/**", "*.json", "!templates"]
   },
   "overrides": [
     {
