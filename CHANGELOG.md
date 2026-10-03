@@ -6,6 +6,11 @@
 
 - reduced files needed
 
+### Bug Fixes
+
+- crash on checking build
+- crash on checking build
+
 ## v0.3.0
 
 ### Features
