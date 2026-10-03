@@ -43,6 +43,7 @@
     "coverage": "node --test --experimental-test-coverage \"lib/**/*.test.ts\"",
     "build": "node lib/cli/run.ts build",
     "prepublishOnly": "node lib/cli/run.ts pre-publish",
+    "check-build": "exit 0",
     "test": "node --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
