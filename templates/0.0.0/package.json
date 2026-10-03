@@ -14,11 +14,16 @@
   "engines": {
     "node": ">=20.1.0"
   },
+  "allowScripts": {
+    "lib-easy": true
+  },
   "scripts": {
     "dev": "lib-easy dev",
+    "coverage": "lib-easy coverage",
     "build": "lib-easy build",
     "check-build": "exit 1",
-    "test": "node --test \"lib/**/*.test.ts\""
+    "test": "node --test \"lib/**/*.test.ts\"",
+    "prepublishOnly": "lib-easy pre-publish"
   },
   "precommit": [
     [

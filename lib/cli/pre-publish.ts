@@ -19,7 +19,6 @@ export async function runCommand(streams: Streams = processStreams): Promise<num
     return 1;
   }
   return runRelease(process.cwd(), {
-    dryRun: false,
     log: (message) => printLine(message, streams),
     streams,
   });

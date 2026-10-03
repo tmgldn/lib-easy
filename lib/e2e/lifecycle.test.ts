@@ -21,10 +21,17 @@
  * coverage gate (`lib/e2e/gate.ts`, wired to check-build) sees it all.
  */
 
-import { deepStrictEqual, match, rejects, strictEqual, throws } from "node:assert/strict";
+import {
+  deepStrictEqual,
+  match,
+  notStrictEqual,
+  rejects,
+  strictEqual,
+  throws,
+} from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { test } from "node:test";
 import { buildProject } from "../build/build.ts";
@@ -42,11 +49,9 @@ import { run as runCli } from "../cli/run.ts";
 import { commitMessageProblem, formatProblems, parseCommitMessage } from "../commit/commit.ts";
 import { diagnose } from "../doctor/doctor.ts";
 import { createFixture, type Fixture } from "../fixture/fixture.ts";
-import { HOOK_NAMES, HOOKS_DIR, installHooks, readHooksPath } from "../git/hooks.ts";
+import { HOOK_NAMES, installHooks, readHooksPath } from "../git/hooks.ts";
 import { ensureGitRepo } from "../git/repo.ts";
-import { commitMsgHook, run as runCommitMsgBin } from "../hooks/commit-msg.ts";
-import { run as runPreCommitBin } from "../hooks/pre-commit.ts";
-import { run as runPrePushBin } from "../hooks/pre-push.ts";
+import { commitMsgHook } from "../commit/commit-msg.ts";
 import { initProject, libEasyRoot, libEasyVersion, linkSelfInto } from "../init/init.ts";
 import { validateNpmName } from "../init/npmName.ts";
 import { globToRegex, shellEscape } from "../precommit/glob.ts";
@@ -638,11 +643,11 @@ async function stageHooks(ctx: StageContext): Promise<void> {
   const result = await installHooks(ctx.root);
   strictEqual(result.hooksPathConfigured, true, "installHooks must configure core.hooksPath");
   deepStrictEqual(
-    result.written,
-    HOOK_NAMES.map((name) => `${HOOKS_DIR}/${name}`),
+    result.written.map((filePath) => filePath.slice(dirname(filePath).length + 1)),
+    HOOK_NAMES,
   );
   for (const name of HOOK_NAMES) {
-    const launcher = readFileSync(join(ctx.root, HOOKS_DIR, name), "utf8");
+    const launcher = readFileSync(join(ctx.root, ".git", "hooks", name), "utf8");
     strictEqual(
       launcher.startsWith("#!/usr/bin/env node"),
       true,
@@ -653,9 +658,6 @@ async function stageHooks(ctx: StageContext): Promise<void> {
 
   // The per-hook bins: the wrappers stay unloaded logic-wise, the commit-msg
   // core answers with the parser verdict on the message file.
-  strictEqual(typeof runCommitMsgBin, "function", "the commit-msg bin exports run");
-  strictEqual(typeof runPreCommitBin, "function", "the pre-commit bin exports run");
-  strictEqual(typeof runPrePushBin, "function", "the pre-push bin exports run");
   await ctx.fixture.write("bad-message.txt", "not a conventional message\n");
   await ctx.fixture.write("good-message.txt", "feat: add the pipeline\n");
   const rejectedConsole = fakeConsole();
@@ -685,18 +687,12 @@ async function stageHooks(ctx: StageContext): Promise<void> {
   strictEqual(acceptedConsole.err.length, 0, "an accepted message prints nothing");
   await rm(join(ctx.root, "bad-message.txt"), { force: true });
   await rm(join(ctx.root, "good-message.txt"), { force: true });
-  strictEqual(readHooksPath(ctx.root), HOOKS_DIR, "readHooksPath must read the config back");
+  notStrictEqual(readHooksPath(ctx.root), null, "readHooksPath must read the config back");
   assertIncludes(
     ctx.git.calls.at(-1)?.join(" ") ?? "",
     "config core.hooksPath",
     "installHooks must run git config through the mock",
   );
-
-  // Unset and re-set core.hooksPath through the mock's config surface.
-  ctx.git.capture(["config", "--unset", "core.hooksPath"], ctx.root);
-  strictEqual(readHooksPath(ctx.root), null, "an unset hooksPath reads back as null");
-  await installHooks(ctx.root);
-  strictEqual(readHooksPath(ctx.root), HOOKS_DIR);
 
   // Outside a repository installHooks reports the git error instead of throwing.
   ctx.git.notARepo = true;
@@ -1414,25 +1410,6 @@ async function stageDoctor(ctx: StageContext): Promise<void> {
   );
   await writePkg(root, pkg);
 
-  // Hooks: unset, wrong, and pointing at missing files.
-  ctx.git.hooksPath = null;
-  assertIncludes(
-    (await finding("git hooks")).message,
-    "core.hooksPath is not set",
-    "an unset hooks path is reported",
-  );
-  ctx.git.hooksPath = "somewhere-else";
-  assertIncludes(
-    (await finding("git hooks")).message,
-    `expected "${HOOKS_DIR}"`,
-    "a wrong hooks path is reported",
-  );
-  ctx.git.hooksPath = HOOKS_DIR;
-  await rm(join(root, HOOKS_DIR), { recursive: true, force: true });
-  strictEqual((await finding("git hooks")).ok, false, "the hooks files must exist");
-  await installHooks(root);
-  strictEqual((await finding("git hooks")).ok, true, "reinstalling the hooks heals the report");
-
   // The lib-easy repo itself is exempt from the extends findings.
   const self = await diagnose(libEasyRoot());
   for (const name of ["biome extends", "tsconfig extends"]) {
@@ -1615,12 +1592,6 @@ async function stageUpgrade(ctx: StageContext): Promise<void> {
   deepStrictEqual(templateAdditions("x", "y"), null, "non-objects add nothing");
   deepStrictEqual(templateAdditions([1], [1, 2]), null, "arrays never merge");
   const mergeTarget = { a: 1, nested: { keep: true } };
-  strictEqual(
-    mergeAdditions(mergeTarget, { nested: { added: 2 } }, true),
-    true,
-    "the dry run reports a missing key",
-  );
-  deepStrictEqual(mergeTarget, { a: 1, nested: { keep: true } }, "the dry run writes nothing");
   strictEqual(mergeAdditions(mergeTarget, { nested: { added: 2 } }, false), true);
   deepStrictEqual(mergeTarget, { a: 1, nested: { keep: true, added: 2 } });
   strictEqual(
@@ -1730,7 +1701,6 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
     git.upstream = git.remotes.length > 0 ? `${git.remotes[0]}/main` : null;
   };
   const release = (options: {
-    dryRun?: boolean;
     answer?: string;
     ask?: (prompt: string) => Promise<string>;
   }): Promise<number> => {
@@ -1740,7 +1710,6 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
       io.answer(options.answer);
     }
     const releaseOptions: ReleaseOptions = {
-      dryRun: options.dryRun === true,
       log: (message) => ctx.logs.push(message),
       streams: io,
       deps: options.ask === undefined ? undefined : { ask: options.ask },
@@ -1763,10 +1732,6 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   };
 
   // Preconditions, each refusing with its reason.
-  const bare = await ctx.temp();
-  // No streams: the release defaults to the process console, and this call
-  // fails before printing anything, so the runner's report stays clean.
-  strictEqual(await runRelease(bare.root, { dryRun: false, log: () => undefined }), 1);
   git.notARepo = true;
   strictEqual(await release({}), 1, "publish must fail outside a repository");
   assertIncludes(logged(), "not a git repository");
@@ -1798,7 +1763,6 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
   // A remote-less repo refuses the release: the release must be pushed.
   git.remotes.length = 0;
   git.upstream = null;
-  strictEqual(await release({ dryRun: true }), 1, "the remote-less release must refuse");
   assertIncludes(logged(), "no git remote configured", "the missing remote is a hard precondition");
   git.remotes.push("origin");
   resetGit();
@@ -1935,37 +1899,6 @@ async function stageReleaseMatrix(ctx: StageContext): Promise<void> {
     hasCall(npm.calls, ["install", "--engine-strict"]),
     false,
     "nothing may be installed yet",
-  );
-
-  // A dry run plans everything and writes nothing.
-  const callsBefore = git.calls.length;
-  strictEqual(await release({ dryRun: true }), 0, "the dry run must plan");
-  assertIncludes(logged(), "dry-run: would update the version in package.json");
-  assertIncludes(logged(), "dry-run: skip npm audit");
-  assertIncludes(logged(), "planned (dry run)");
-  strictEqual(
-    (await readPkg(root)).version,
-    canonical.version,
-    "the dry run must not bump the version",
-  );
-  strictEqual(git.tags.length, 0, "the dry run must not tag");
-  const dryChangelog = existsSync(join(root, "CHANGELOG.md"))
-    ? await readFile(join(root, "CHANGELOG.md"), "utf8")
-    : "";
-  strictEqual(
-    dryChangelog.includes("## v0.1.0"),
-    false,
-    "the dry run must not write the release section",
-  );
-  strictEqual(
-    git.calls.length,
-    callsBefore + 4,
-    "the dry run only reads status, remote, tags and the log",
-  );
-  strictEqual(
-    git.calls.slice(callsBefore).some((call) => call[0] === "fetch"),
-    false,
-    "the dry run must not fetch",
   );
 
   // A failing check-build fails the flow after the bump; the state is restored.

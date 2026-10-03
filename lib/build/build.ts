@@ -75,11 +75,27 @@ async function entrypointsExportingRun(
  * A missing or empty cli/ folder produces no bins and no error.
  */
 export async function buildProject(root: string): Promise<BuildResult> {
-  const buildConfig = join(root, "tsconfig.build.json");
+  const buildConfig = join(root, "tsconfig.json");
   if (!existsSync(buildConfig)) {
-    throw new Error("tsconfig.build.json not found; run `npx lib-easy init` first");
+    throw new Error("tsconfig.json not found; run `npx lib-easy init` first");
   }
-  const compile = capture(tscBin(), ["-p", buildConfig], { cwd: root });
+  const compile = capture(
+    tscBin(),
+    [
+      "-p",
+      buildConfig,
+      //
+      "--noEmit",
+      "false",
+      //
+      "--declaration",
+      "true",
+      //
+      "--outDir",
+      "dist",
+    ],
+    { cwd: root },
+  );
   if (compile.status !== 0) {
     throw new Error(
       `build failed while running tsc:\n${tail(`${compile.stdout}${compile.stderr}`)}`,

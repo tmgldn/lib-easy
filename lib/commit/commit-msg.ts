@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { formatProblems, parseCommitMessage } from "../commit/commit.ts";
 import { printErrLine } from "../util/out.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
+import { formatProblems, parseCommitMessage } from "./commit.ts";
 
 /**
  * Validates the commit message file the git commit-msg hook receives.
@@ -13,7 +13,7 @@ export async function commitMsgHook(
   argv: string[],
   streams: Streams = processStreams,
 ): Promise<number> {
-  const messageFile = argv[0];
+  const [messageFile] = argv;
   if (messageFile === undefined) {
     printErrLine("commit-msg: needs the message file path", streams);
     return 1;
@@ -27,9 +27,4 @@ export async function commitMsgHook(
     return 1;
   }
   return 0;
-}
-
-/** Bin entrypoint for the git commit-msg hook. */
-export function run(argv: string[], streams: Streams = processStreams): Promise<number> {
-  return commitMsgHook(process.cwd(), argv, streams);
 }

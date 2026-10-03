@@ -1,3 +1,6 @@
+import { runChecks } from "../check/run.ts";
+import { commitMsgHook } from "../commit/commit-msg.ts";
+import { runPrecommit } from "../precommit/precommit.ts";
 import { errorMessage, printErrLine, printLine } from "../util/out.ts";
 import { libEasyVersion } from "../util/self.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
@@ -10,7 +13,7 @@ import { runCommand as init } from "./init.ts";
 import { runCommand as prePublish } from "./pre-publish.ts";
 import { runCommand as upgrade } from "./upgrade.ts";
 
-type CommandFn = (streams: Streams) => number | Promise<number>;
+type CommandFn = (streams: Streams, argv: string[]) => number | Promise<number>;
 
 /** Prints the version line and the usage. The empty command is the help. */
 function help(streams: Streams): number {
@@ -28,6 +31,10 @@ const commands: Record<string, CommandFn> = {
   dev,
   coverage,
   "pre-publish": prePublish,
+  // Hidden commands
+  "pre-commit": (streams) => runPrecommit(process.cwd(), streams),
+  "pre-push": (streams) => runChecks(process.cwd(), streams),
+  "commit-msg": (streams, argv) => commitMsgHook(process.cwd(), argv, streams),
 };
 
 const usage = `usage: lib-easy <command>
@@ -56,11 +63,7 @@ function dispatch(argv: string[], streams: Streams): number | Promise<number> {
   if (rest[0] === "--help" || rest[0] === "-h") {
     return help(streams);
   }
-  if (rest.length > 0) {
-    printErrLine(`lib-easy: "${name}" takes no arguments`, streams);
-    return 1;
-  }
-  return command(streams);
+  return command(streams, rest);
 }
 
 /** CLI entrypoint: dispatches a command and returns a process exit code. */

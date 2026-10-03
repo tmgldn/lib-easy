@@ -5,8 +5,7 @@
  * (with an ownership check when the name is already published) and
  * conventional commits, an interactive confirmation, then version bump,
  * changelog, clean reinstall, build, check-build, license banners, commit,
- * tag and push. `npm publish` is left to the user. `dryRun` plans the
- * release without touching anything.
+ * tag and push. `npm publish` is left to the user.
  */
 
 import { lookup } from "node:dns/promises";
@@ -56,7 +55,6 @@ export interface ReleaseDeps {
 }
 
 export interface ReleaseOptions {
-  dryRun: boolean;
   log: (message: string) => void;
   /** The console the release talks to; the default is the process one. */
   streams?: Streams;
@@ -267,7 +265,7 @@ async function writePackageJsonVersion(root: string, next: string): Promise<void
   await writeJson(path, pkg);
 }
 
-/** Plans and (unless dry-run) executes the release; returns a process exit code. */
+/** Plans and executes the release; returns a process exit code. */
 export async function runRelease(root: string, options: ReleaseOptions): Promise<number> {
   const log = options.log;
   const streams = options.streams ?? processStreams;
@@ -279,10 +277,6 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     ask: (prompt) => ask(prompt, streams),
     ...options.deps,
   };
-
-  if (options.dryRun) {
-    log("dry-run: the package will not be published and nothing will be written");
-  }
 
   // Preconditions.
   if (!existsSync(join(root, "package.json"))) {
@@ -317,16 +311,15 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     log("release: local is not level with remote; push or pull first");
     return 1;
   }
-  if (!options.dryRun) {
-    log("release: fetching remotes");
-    const fetch = await runAttached("git", ["fetch", "--all", "--prune"], {
-      cwd: root,
-      streams,
-    });
-    if (fetch !== 0) {
-      log("release: git fetch failed");
-      return 1;
-    }
+
+  log("release: fetching remotes");
+  const fetch = await runAttached("git", ["fetch", "--all", "--prune"], {
+    cwd: root,
+    streams,
+  });
+  if (fetch !== 0) {
+    log("release: git fetch failed");
+    return 1;
   }
 
   // package.json sanity checks.
@@ -342,16 +335,12 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   }
 
   // npm audit.
-  if (options.dryRun) {
-    log("dry-run: skip npm audit");
-  } else {
-    log("release: running npm audit");
-    try {
-      await deps.audit(root);
-    } catch (error) {
-      log(`release: ${error instanceof Error ? error.message : "npm audit failed"}`);
-      return 1;
-    }
+  log("release: running npm audit");
+  try {
+    await deps.audit(root);
+  } catch (error) {
+    log(`release: ${error instanceof Error ? error.message : "npm audit failed"}`);
+    return 1;
   }
 
   // Version inference.
@@ -409,20 +398,14 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
   for (const item of FINAL_CHECKLIST) {
     log(`release:   - ${item}`);
   }
-  if (!options.dryRun) {
-    const answer = (await deps.ask(`release ${next}? [N/y]`)).trim().toLowerCase();
-    if (answer !== "y") {
-      log("release: aborted");
-      return 1;
-    }
+
+  const answer = (await deps.ask(`release ${next}? [N/y]`)).trim().toLowerCase();
+  if (answer !== "y") {
+    log("release: aborted");
+    return 1;
   }
 
-  // Mutations; each step is skipped with a note under --dry-run.
   const step = async (description: string, action: ReleaseStepAction): Promise<number> => {
-    if (options.dryRun) {
-      log(`dry-run: would ${description}`);
-      return 0;
-    }
     const code = await action();
     if (typeof code === "number" && code !== 0) {
       log(`release: failed while running: ${description}`);
@@ -506,6 +489,9 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
       `${pkg.homepage}/releases/new?tag=v${next}&title=v${next}&body=${encodeURIComponent(markdown)}`,
     );
   }
-  log(`release: v${next} ${options.dryRun ? "planned (dry run)" : "ready"}`);
+  log(`release: v${next} ready`);
+  if (process?.env?.npm_command !== "publish") {
+    log("release: to publish, run `npm publish`");
+  }
   return 0;
 }

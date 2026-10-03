@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOOK_NAMES, HOOKS_DIR, readHooksPath } from "../git/hooks.ts";
+import { HOOK_NAMES, readHooksPath } from "../git/hooks.ts";
 import { installedLibEasyVersion, pendingMigrations } from "../upgrade/migrations.ts";
 import { libEasyVersion } from "../util/self.ts";
 
@@ -53,17 +53,14 @@ function checkBuildMessage(checkBuild: unknown): string {
   return 'check-build is still the "exit 1" tripwire; implement a project-specific check';
 }
 
-function hooksMessage(hooksPath: string | null, hooksInstalled: boolean, self: boolean): string {
+function hooksMessage(hooksInstalled: boolean, self: boolean): string {
   if (hooksInstalled) {
-    return `core.hooksPath points at ${HOOKS_DIR} with generated hooks`;
+    return "git hooks are installed";
   }
   if (self) {
     return "this is the lib-easy package itself; it develops from source without hooks";
   }
-  if (hooksPath === null) {
-    return "core.hooksPath is not set; run `lib-easy init` or reinstall hooks";
-  }
-  return `core.hooksPath is "${hooksPath}", expected "${HOOKS_DIR}"`;
+  return "git hooks are not installed";
 }
 
 /**
@@ -106,13 +103,20 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
   });
 
   const hooksPath = readHooksPath(root);
-  const hooksInstalled =
-    hooksPath === HOOKS_DIR && HOOK_NAMES.every((name) => existsSync(join(root, HOOKS_DIR, name)));
-  findings.push({
-    name: "git hooks",
-    ok: hooksInstalled || self,
-    message: hooksMessage(hooksPath, hooksInstalled, self),
-  });
+  if (hooksPath) {
+    const hooksInstalled = HOOK_NAMES.every((name) => existsSync(join(root, hooksPath, name)));
+    findings.push({
+      name: "git hooks",
+      ok: hooksInstalled || self,
+      message: hooksMessage(hooksInstalled, self),
+    });
+  } else {
+    findings.push({
+      name: "git",
+      ok: false,
+      message: "no git repository, git hooks not installed",
+    });
+  }
 
   const installed = await installedLibEasyVersion(root);
   const pending = installed === null ? [] : await pendingMigrations(installed, libEasyVersion());
