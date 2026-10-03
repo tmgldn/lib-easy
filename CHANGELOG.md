@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.0
+
+### Features
+
+- generate init and upgrade from versioned templates
+
 ## v0.2.2
 
 ### Bug Fixes
