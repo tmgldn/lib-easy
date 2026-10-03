@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0
+
+### Features
+
+- reduced files needed
+
 ## v0.3.0
 
 ### Features
