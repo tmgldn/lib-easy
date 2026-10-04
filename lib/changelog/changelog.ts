@@ -15,26 +15,29 @@ export interface ChangelogInput {
   entries: ChangelogEntry[];
 }
 
+/** The changelog entry a commit message yields, or null when it is not conventional. */
+function entryOf(message: string): ChangelogEntry | null {
+  const { commit, problems } = parseCommitMessage(message);
+  // Non-conventional commits (e.g. merges) are skipped, not fatal.
+  if (commit === null || problems.length > 0) {
+    return null;
+  }
+  let breakingReason: string | null = null;
+  if (commit.breaking) {
+    const footer = commit.footers.find(
+      (candidate) => candidate.token === "BREAKING CHANGE" || candidate.token === "BREAKING-CHANGE",
+    );
+    breakingReason = footer === undefined ? commit.description : footer.value;
+  }
+  return { commit, breakingReason };
+}
+
 /** Collects conventional commits since the last `v#.#.#` tag. */
 export function collectCommitsSinceTag(root: string): ChangelogInput {
   const { tag, commits } = commitsSinceLastTag(root);
-  const entries: ChangelogEntry[] = [];
-  for (const { message } of commits) {
-    const { commit, problems } = parseCommitMessage(message);
-    // Non-conventional commits (e.g. merges) are skipped, not fatal.
-    if (commit === null || problems.length > 0) {
-      continue;
-    }
-    let breakingReason: string | null = null;
-    if (commit.breaking) {
-      const footer = commit.footers.find(
-        (candidate) =>
-          candidate.token === "BREAKING CHANGE" || candidate.token === "BREAKING-CHANGE",
-      );
-      breakingReason = footer === undefined ? commit.description : footer.value;
-    }
-    entries.push({ commit, breakingReason });
-  }
+  const entries = commits
+    .map(({ message }) => entryOf(message))
+    .filter((entry): entry is ChangelogEntry => entry !== null);
   return { tag, entries };
 }
 

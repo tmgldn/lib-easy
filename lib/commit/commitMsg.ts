@@ -23,6 +23,7 @@ export async function commitMsgHook(
   if (commit === null || problems.length > 0) {
     printErrLine("commitMsg: rejected", streams);
     printErrLine(formatProblems(problems), streams);
+    // biome-ignore lint/security/noSecrets: the conventional commit grammar, not a credential
     printErrLine('commitMsg: expected "<type>[scope][!]: <description>"', streams);
     return 1;
   }

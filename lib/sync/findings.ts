@@ -9,9 +9,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { join } from "node:path";
+import { type JsonFile, readJsonFile, readTextIfExists } from "../util/json.ts";
+import { nodeSatisfiesRange, validateNpmName } from "../util/npm.ts";
 import {
   DEFAULT_CHECK_BUILD,
   entrypointExists,
@@ -98,195 +98,13 @@ export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | nu
   return { errors: [...fieldErrors(pkg, readme), ...scriptErrors(pkg)] };
 }
 
-export interface NameValidation {
-  valid: boolean;
-  errors: string[];
-}
-
-const BUILTINS = new Set(builtinModules);
-const SPECIAL_CHARACTERS = /[!'()*~]/;
-const WHITESPACE = /\s/;
-const SCOPE_PREFIX = /^@/;
-
-function validatePart(part: string, kind: "package" | "scope"): string[] {
-  const errors: string[] = [];
-  if (part.length === 0) {
-    errors.push(`${kind} name length must be greater than zero`);
-  }
-  if (part.startsWith(".")) {
-    errors.push(`${kind} name cannot start with a period`);
-  }
-  if (part.startsWith("_")) {
-    errors.push(`${kind} name cannot start with an underscore`);
-  }
-  if (part.trim() !== part) {
-    errors.push(`${kind} name cannot contain leading or trailing spaces`);
-  }
-  const partLowercase = part.toLowerCase();
-  if (partLowercase === "node_modules") {
-    errors.push("node_modules is a blacklisted name");
-  } else if (partLowercase === "favicon.ico") {
-    errors.push("favicon.ico is a blacklisted name");
-  }
-  if (BUILTINS.has(partLowercase)) {
-    errors.push(`${partLowercase} is a core module name`);
-  }
-  if (WHITESPACE.test(part)) {
-    errors.push(`${kind} name can no longer contain spaces`);
-  }
-  if (partLowercase !== part) {
-    errors.push(`${kind} name can no longer contain capital letters`);
-  }
-  if (SPECIAL_CHARACTERS.test(part)) {
-    errors.push(`${kind} name can no longer contain special characters: ~'!()*`);
-  }
-  return errors;
-}
-
-/** Validates an npm package name, scoped (`@scope/name`) or unscoped. */
-export function validateNpmName(name: string): NameValidation {
-  const parts = name.split("/");
-  if (parts.length > 2) {
-    return { valid: false, errors: ["name can contain at most one slash (a scope)"] };
-  }
-  const errors: string[] = [];
-  if (parts.length === 2) {
-    const scope = parts[0] ?? "";
-    if (!scope.startsWith("@")) {
-      errors.push("the scope must start with @");
-    }
-    errors.push(...validatePart(scope.replace(SCOPE_PREFIX, ""), "scope"));
-  }
-  errors.push(...validatePart(parts[parts.length - 1] ?? "", "package"));
-  if (name.length > 214) {
-    errors.push("name can no longer contain more than 214 characters");
-  }
-  return { valid: errors.length === 0, errors };
-}
-
-const WHITESPACE_SPLIT = /\s+/;
-
-/**
- * Whether a node version satisfies an npm range. Supports the comparator
- * forms a manifest realistically carries — exact, `>=`, `>`, `<=`, `<`, `^`,
- * `~` and `x` wildcards — space-separated as AND bounds.
- */
-export function nodeSatisfiesRange(nodeVersion: string, range: string): boolean {
-  return range
-    .split(WHITESPACE_SPLIT)
-    .filter((token) => token !== "")
-    .every((token) => satisfiesComparator(nodeVersion, token));
-}
-
-const COMPARATOR = /^(>=|>|<=|<|\^|~)?v?(\d+|x|\*)(?:\.(\d+|x|\*))?(?:\.(\d+|x|\*))?$/;
-
-function versionParts(version: string): [number, number, number] {
-  const [major, minor, patch] = version.split(".");
-  return [
-    Number.parseInt(major ?? "0", 10) || 0,
-    Number.parseInt(minor ?? "0", 10) || 0,
-    Number.parseInt(patch ?? "0", 10) || 0,
-  ];
-}
-
-function boundParts(match: RegExpExecArray): [number | null, number | null, number | null] {
-  return [match[2], match[3], match[4]].map((part) => {
-    if (part === undefined || part === "x" || part === "*") {
-      return null;
-    }
-    return Number.parseInt(part, 10);
-  }) as [number | null, number | null, number | null];
-}
-
-/** Compares node against target at the positions the target pins. */
-function compareBound(
-  node: [number, number, number],
-  target: [number | null, number | null, number | null],
-): number {
-  for (const [index, bound] of target.entries()) {
-    if (bound === null) {
-      continue;
-    }
-    const part = node[index] ?? 0;
-    if (part !== bound) {
-      return part < bound ? -1 : 1;
-    }
-  }
-  return 0;
-}
-
-function satisfiesComparator(nodeVersion: string, token: string): boolean {
-  if (token === "*" || token === "latest") {
-    return true;
-  }
-  const match = COMPARATOR.exec(token);
-  if (match === null) {
-    return false;
-  }
-  const operator = match[1] ?? "";
-  const target = boundParts(match);
-  if (target.every((part) => part === null)) {
-    return true; // a bound that pins nothing accepts every version
-  }
-  const node = versionParts(nodeVersion);
-  const comparison = compareBound(node, target);
-  if (operator === "") {
-    return comparison === 0;
-  }
-  if (operator === ">=") {
-    return comparison >= 0;
-  }
-  if (operator === ">") {
-    return comparison > 0;
-  }
-  if (operator === "<=") {
-    return comparison <= 0;
-  }
-  if (operator === "<") {
-    return comparison < 0;
-  }
-  // ^ and ~: at least the bound, and below the next breaking (^) or minor (~) version.
-  if (comparison < 0) {
-    return false;
-  }
-  const major = target[0] ?? 0;
-  const minor = target[1] ?? 0;
-  const upper: [number, number, number] =
-    operator === "~" || major === 0 ? [major, minor + 1, 0] : [major + 1, 0, 0];
-  return compareBound(node, upper) < 0;
-}
-
 export interface Finding {
   name: string;
   ok: boolean;
   message: string;
 }
 
-type JsonFile = { state: "missing" } | { state: "invalid" } | { state: "value"; value: unknown };
-
-async function readJsonFile(path: string): Promise<JsonFile> {
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch {
-    return { state: "missing" };
-  }
-  try {
-    return { state: "value", value: JSON.parse(text) };
-  } catch {
-    return { state: "invalid" };
-  }
-}
-
-async function readTextIfExists(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-function extendsIncludes(value: unknown, expected: string): boolean {
+function extendsInclude(value: unknown, expected: string): boolean {
   if (typeof value === "string") {
     return value === expected;
   }
@@ -307,6 +125,145 @@ function selfMessage(file: string): string {
   return `this is the lib-easy package itself; ${file} is the shared base`;
 }
 
+/** The checkBuild finding: present, project-specific, neither tripwire nor template default. */
+function checkBuildFinding(root: string, pkg: PackageJsonLike): Finding {
+  const checkBuild = pkg.scripts?.checkBuild;
+  if (checkBuild === undefined) {
+    return {
+      name: "checkBuild",
+      ok: false,
+      message: 'package.json scripts must include a project-specific "checkBuild"',
+    };
+  }
+  if (checkBuild === "exit 1") {
+    return {
+      name: "checkBuild",
+      ok: false,
+      message: 'checkBuild is still the "exit 1" tripwire; implement a project-specific check',
+    };
+  }
+  if (checkBuild === DEFAULT_CHECK_BUILD && !existsSync(join(root, "lib", "index.test.ts"))) {
+    return {
+      name: "checkBuild",
+      ok: false,
+      message:
+        "checkBuild is still the boilerplate default but lib/index.test.ts is gone; implement a project-specific check",
+    };
+  }
+  return { name: "checkBuild", ok: true, message: `checkBuild runs "${checkBuild}"` };
+}
+
+/** The findings from the manifest itself: shape, name, engines and checkBuild. */
+function manifestFindings(root: string, pkg: PackageJsonLike, readme: string | null): Finding[] {
+  const findings: Finding[] = [];
+  for (const error of sanityCheckPackageJson(pkg, readme).errors) {
+    findings.push({ name: "package.json", ok: false, message: error });
+  }
+  if (typeof pkg.name === "string") {
+    const validation = validateNpmName(pkg.name);
+    if (!validation.valid) {
+      findings.push({
+        name: "name",
+        ok: false,
+        message: `"${pkg.name}" is not a valid npm package name: ${validation.errors.join("; ")}`,
+      });
+    }
+  }
+  const engines = pkg.engines?.node;
+  if (typeof engines === "string" && !nodeSatisfiesRange(process.versions.node, engines)) {
+    findings.push({
+      name: "engines.node",
+      ok: false,
+      message: `"${engines}" excludes the running node ${process.versions.node}`,
+    });
+  }
+  findings.push(checkBuildFinding(root, pkg));
+  return findings;
+}
+
+/** The finding for the biome config extending the shared lib-easy base. */
+function biomeFinding(biome: JsonFile, self: boolean): Finding {
+  const ok =
+    biome.state === "value" &&
+    extendsInclude((biome.value as { extends?: unknown }).extends, "lib-easy/biome.json");
+  return {
+    name: "biome extends",
+    ok: self || ok,
+    message: self
+      ? selfMessage("biome.json")
+      : configMessage("biome.json", "lib-easy/biome.json", biome, ok),
+  };
+}
+
+/** The finding for the tsconfig extending the shared lib-easy base. */
+function tsconfigFinding(tsconfig: JsonFile, self: boolean): Finding {
+  const ok =
+    tsconfig.state === "value" &&
+    (tsconfig.value as { extends?: unknown }).extends === "lib-easy/tsconfig.json";
+  return {
+    name: "tsconfig extends",
+    ok: self || ok,
+    message: self
+      ? selfMessage("tsconfig.json")
+      : configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsconfig, ok),
+  };
+}
+
+/** The licence finding: a LICENCE file, except for lib-easy itself. */
+function licenceFinding(root: string, self: boolean): Finding {
+  const licence = existsSync(join(root, "LICENCE")) || existsSync(join(root, "LICENSE"));
+  let message = "LICENCE file present";
+  if (self) {
+    message = "this is the lib-easy package itself; its licence lives in package.json";
+  } else if (!licence) {
+    message = "project should contain a LICENCE file";
+  }
+  return { name: "licence", ok: self || licence, message };
+}
+
+/** The git hooks finding: every lib-easy hook installed in the hooks directory. */
+function hooksFinding(root: string, self: boolean): Finding {
+  const dir = hooksDir(root);
+  if (dir === null) {
+    return {
+      name: "git hooks",
+      ok: false,
+      message: "no git repository, git hooks not installed",
+    };
+  }
+  const installed = HOOK_NAMES.every((name) => existsSync(join(root, dir, name)));
+  let message = "git hooks are installed";
+  if (self) {
+    message = "this is the lib-easy package itself; it develops from source without hooks";
+  } else if (!installed) {
+    message = "git hooks are not installed";
+  }
+  return { name: "git hooks", ok: installed || self, message };
+}
+
+/**
+ * The entrypoint invariant. Pristine slots are the unstarted case: sync
+ * seeds the boilerplate instead, so they are not a finding.
+ */
+async function entrypointFinding(root: string): Promise<Finding[]> {
+  if (await entrypointExists(root)) {
+    return [];
+  }
+  const libPristine = await hasNoTs(root, "lib");
+  const cliPristine = await hasNoTs(root, "cli");
+  if (libPristine && cliPristine) {
+    return [];
+  }
+  return [
+    {
+      name: "entrypoint",
+      ok: false,
+      message:
+        "no entrypoint found: the layout must keep a top-level cli/*.ts or lib/**/*.ts; regenerating boilerplate would hide the restructure",
+    },
+  ];
+}
+
 /**
  * Every slow-moving config finding for the project at root. An absent
  * README or LICENCE is a finding, not a regeneration: prose the user
@@ -324,115 +281,14 @@ export async function configFindings(root: string): Promise<Finding[]> {
   } else if (manifest.state === "invalid") {
     findings.push({ name: "package.json", ok: false, message: "package.json is not valid JSON" });
   } else if (pkg !== null) {
-    for (const error of sanityCheckPackageJson(pkg, readme).errors) {
-      findings.push({ name: "package.json", ok: false, message: error });
-    }
-    if (typeof pkg.name === "string") {
-      const validation = validateNpmName(pkg.name);
-      if (!validation.valid) {
-        findings.push({
-          name: "name",
-          ok: false,
-          message: `"${pkg.name}" is not a valid npm package name: ${validation.errors.join("; ")}`,
-        });
-      }
-    }
-    const engines = pkg.engines?.node;
-    if (typeof engines === "string" && !nodeSatisfiesRange(process.versions.node, engines)) {
-      findings.push({
-        name: "engines.node",
-        ok: false,
-        message: `"${engines}" excludes the running node ${process.versions.node}`,
-      });
-    }
-    const checkBuild = pkg.scripts?.checkBuild;
-    let checkBuildOk = true;
-    let checkBuildMessage = "";
-    if (checkBuild === undefined) {
-      checkBuildOk = false;
-      checkBuildMessage = 'package.json scripts must include a project-specific "checkBuild"';
-    } else if (checkBuild === "exit 1") {
-      checkBuildOk = false;
-      checkBuildMessage =
-        'checkBuild is still the "exit 1" tripwire; implement a project-specific check';
-    } else if (
-      checkBuild === DEFAULT_CHECK_BUILD &&
-      !existsSync(join(root, "lib", "index.test.ts"))
-    ) {
-      checkBuildOk = false;
-      checkBuildMessage =
-        "checkBuild is still the boilerplate default but lib/index.test.ts is gone; implement a project-specific check";
-    } else {
-      checkBuildMessage = `checkBuild runs "${checkBuild}"`;
-    }
-    findings.push({ name: "checkBuild", ok: checkBuildOk, message: checkBuildMessage });
+    findings.push(...manifestFindings(root, pkg, readme));
   }
 
-  const biome = await readJsonFile(join(root, "biome.json"));
-  const biomeOk =
-    biome.state === "value" &&
-    extendsIncludes((biome.value as { extends?: unknown }).extends, "lib-easy/biome.json");
-  findings.push({
-    name: "biome extends",
-    ok: self || biomeOk,
-    message: self
-      ? selfMessage("biome.json")
-      : configMessage("biome.json", "lib-easy/biome.json", biome, biomeOk),
-  });
-
-  const tsconfig = await readJsonFile(join(root, "tsconfig.json"));
-  const tsOk =
-    tsconfig.state === "value" &&
-    (tsconfig.value as { extends?: unknown }).extends === "lib-easy/tsconfig.json";
-  findings.push({
-    name: "tsconfig extends",
-    ok: self || tsOk,
-    message: self
-      ? selfMessage("tsconfig.json")
-      : configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsconfig, tsOk),
-  });
-
-  const licence = existsSync(join(root, "LICENCE")) || existsSync(join(root, "LICENSE"));
-  let licenceMessage = "LICENCE file present";
-  if (self) {
-    licenceMessage = "this is the lib-easy package itself; its licence lives in package.json";
-  } else if (!licence) {
-    licenceMessage = "project should contain a LICENCE file";
-  }
-  findings.push({ name: "licence", ok: self || licence, message: licenceMessage });
-
-  const dir = hooksDir(root);
-  if (dir === null) {
-    findings.push({
-      name: "git hooks",
-      ok: false,
-      message: "no git repository, git hooks not installed",
-    });
-  } else {
-    const installed = HOOK_NAMES.every((name) => existsSync(join(root, dir, name)));
-    let hooksMessage = "git hooks are installed";
-    if (self) {
-      hooksMessage = "this is the lib-easy package itself; it develops from source without hooks";
-    } else if (!installed) {
-      hooksMessage = "git hooks are not installed";
-    }
-    findings.push({ name: "git hooks", ok: installed || self, message: hooksMessage });
-  }
-
-  // The entrypoint invariant. Pristine slots are the unstarted case: sync
-  // seeds the boilerplate instead, so they are not a finding.
-  if (!(await entrypointExists(root))) {
-    const libPristine = await hasNoTs(root, "lib");
-    const cliPristine = await hasNoTs(root, "cli");
-    if (!(libPristine && cliPristine)) {
-      findings.push({
-        name: "entrypoint",
-        ok: false,
-        message:
-          "no entrypoint found: the layout must keep a top-level cli/*.ts or lib/**/*.ts; regenerating boilerplate would hide the restructure",
-      });
-    }
-  }
+  findings.push(biomeFinding(await readJsonFile(join(root, "biome.json")), self));
+  findings.push(tsconfigFinding(await readJsonFile(join(root, "tsconfig.json")), self));
+  findings.push(licenceFinding(root, self));
+  findings.push(hooksFinding(root, self));
+  findings.push(...(await entrypointFinding(root)));
 
   return findings;
 }

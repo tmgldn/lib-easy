@@ -72,6 +72,68 @@ interface HeaderPieces {
   description: string;
 }
 
+/** The problem with an invalid commit type, or null when the type is valid. */
+function typeProblem(type: string): CommitProblem[] | null {
+  if (VALID_TYPES_SET.has(type)) {
+    return null;
+  }
+  return problem(
+    `commit should start with a valid commit type\n  valid ones:\n    ${VALID_TYPES_HELP}`,
+    0,
+    0,
+    type.length,
+  );
+}
+
+/** The problem with the scope in parentheses, or null when it is valid or absent. */
+function scopeProblem(type: string, rawScope: string | undefined): CommitProblem[] | null {
+  if (rawScope === undefined) {
+    return null;
+  }
+  if (rawScope.trim() === "") {
+    return problem("scope in parentheses must not be empty", 0, type.length + 1, type.length + 1);
+  }
+  if (!NOUN_PATTERN.test(rawScope)) {
+    return problem(
+      "commit message (scope) is not a valid noun",
+      0,
+      type.length + 1,
+      type.length + rawScope.length + 1,
+    );
+  }
+  return null;
+}
+
+/** The problem with the text after the colon, or null when it is valid. */
+function afterColonProblem(header: string, afterColon: string): CommitProblem[] | null {
+  if (afterColon === "") {
+    return problem(
+      "commit message needs a description after the colon",
+      0,
+      header.length,
+      header.length,
+    );
+  }
+  if (!afterColon.startsWith(" ")) {
+    return problem(
+      "commit message needs a space after the colon",
+      0,
+      header.length - afterColon.length,
+      header.length - afterColon.length,
+    );
+  }
+  if (afterColon[1] === " ") {
+    const spaces = LEADING_SPACES.exec(afterColon)?.[0].length ?? 2;
+    return problem(
+      "commit message needs only 1 space after the colon",
+      0,
+      header.length - afterColon.length + 1,
+      header.length - afterColon.length + spaces,
+    );
+  }
+  return null;
+}
+
 /** Reads the header under the strict rule set, with positioned problems. */
 function readHeader(header: string): { pieces: HeaderPieces | null; problems: CommitProblem[] } {
   const loose = LOOSE_HEADER_PATTERN.exec(header);
@@ -87,75 +149,13 @@ function readHeader(header: string): { pieces: HeaderPieces | null; problems: Co
     };
   }
   const type = loose[1] ?? "";
-  const rawScope = loose[2];
+  const [, , rawScope] = loose;
   const breaking = loose[3] === "!";
   const afterColon = loose[4] ?? "";
-  if (!VALID_TYPES_SET.has(type)) {
-    return {
-      pieces: null,
-      problems: problem(
-        `commit should start with a valid commit type\n  valid ones:\n    ${VALID_TYPES_HELP}`,
-        0,
-        0,
-        type.length,
-      ),
-    };
-  }
-  if (rawScope !== undefined && rawScope.trim() === "") {
-    return {
-      pieces: null,
-      problems: problem(
-        "scope in parentheses must not be empty",
-        0,
-        type.length + 1,
-        type.length + 1,
-      ),
-    };
-  }
-  if (rawScope !== undefined && !NOUN_PATTERN.test(rawScope)) {
-    return {
-      pieces: null,
-      problems: problem(
-        "commit message (scope) is not a valid noun",
-        0,
-        type.length + 1,
-        type.length + rawScope.length + 1,
-      ),
-    };
-  }
-  if (afterColon === "") {
-    return {
-      pieces: null,
-      problems: problem(
-        "commit message needs a description after the colon",
-        0,
-        header.length,
-        header.length,
-      ),
-    };
-  }
-  if (!afterColon.startsWith(" ")) {
-    return {
-      pieces: null,
-      problems: problem(
-        "commit message needs a space after the colon",
-        0,
-        header.length - afterColon.length,
-        header.length - afterColon.length,
-      ),
-    };
-  }
-  if (afterColon[1] === " ") {
-    const spaces = LEADING_SPACES.exec(afterColon)?.[0].length ?? 2;
-    return {
-      pieces: null,
-      problems: problem(
-        "commit message needs only 1 space after the colon",
-        0,
-        header.length - afterColon.length + 1,
-        header.length - afterColon.length + spaces,
-      ),
-    };
+  const failure =
+    typeProblem(type) ?? scopeProblem(type, rawScope) ?? afterColonProblem(header, afterColon);
+  if (failure !== null) {
+    return { pieces: null, problems: failure };
   }
   const description = afterColon.slice(1);
   if (description.trim() === "") {
@@ -190,6 +190,42 @@ function matchesFooterStart(line: string): CommitFooter | null {
 }
 
 /**
+ * Splits the message below the header into its footers and body lines: the
+ * last paragraph is the footer block when its first line looks like a footer,
+ * and a footer-like line inside a body paragraph stays body text. Multi-line
+ * footer values keep their lines joined into the one footer they continue.
+ */
+function readFooters(rest: string[]): { footers: CommitFooter[]; bodyLines: string[] } {
+  // The last paragraph is the footer block when its first line looks like a footer.
+  let lastParagraphStart = rest.length;
+  for (let index = rest.length - 1; index >= 0 && (rest[index] ?? "").trim() !== ""; index -= 1) {
+    lastParagraphStart = index;
+  }
+  const footerLines = rest.slice(lastParagraphStart);
+  const first = matchesFooterStart(footerLines[0] ?? "");
+  if (first === null) {
+    return { footers: [], bodyLines: rest };
+  }
+  const footers: CommitFooter[] = [];
+  let current = first;
+  for (const line of footerLines.slice(1)) {
+    const started = matchesFooterStart(line);
+    if (started === null) {
+      current = { token: current.token, value: `${current.value}\n${line}` };
+    } else {
+      footers.push(current);
+      current = started;
+    }
+  }
+  footers.push(current);
+  const bodyLines = rest.slice(0, lastParagraphStart);
+  while (bodyLines.length > 0 && (bodyLines.at(-1) ?? "").trim() === "") {
+    bodyLines.pop();
+  }
+  return { footers, bodyLines };
+}
+
+/**
  * Parses a full commit message under the strict rule set. Invalid messages
  * answer with a null commit and positioned problems; valid ones with a
  * parsed commit and no problems.
@@ -216,43 +252,7 @@ export function parseCommitMessage(message: string): {
     };
   }
 
-  const rest = lines.slice(1);
-
-  // The last paragraph is the footer block when its first line looks like a footer.
-  let lastParagraphStart = rest.length;
-  for (let index = rest.length - 1; index >= 0 && (rest[index] ?? "").trim() !== ""; index -= 1) {
-    lastParagraphStart = index;
-  }
-
-  const footerLines = rest.slice(lastParagraphStart);
-  const startsWithFooter =
-    footerLines.length > 0 && matchesFooterStart(footerLines[0] ?? "") !== null;
-
-  const parsedFooters: CommitFooter[] = [];
-  let bodyLines: string[];
-  if (startsWithFooter) {
-    let current = matchesFooterStart(footerLines[0] ?? "");
-    for (const line of footerLines.slice(1)) {
-      const started = matchesFooterStart(line);
-      if (started !== null) {
-        if (current !== null) {
-          parsedFooters.push(current);
-        }
-        current = started;
-      } else if (current !== null) {
-        current = { token: current.token, value: `${current.value}\n${line}` };
-      }
-    }
-    if (current !== null) {
-      parsedFooters.push(current);
-    }
-    bodyLines = rest.slice(0, lastParagraphStart);
-    while (bodyLines.length > 0 && (bodyLines.at(-1) ?? "").trim() === "") {
-      bodyLines.pop();
-    }
-  } else {
-    bodyLines = rest;
-  }
+  const { footers: parsedFooters, bodyLines } = readFooters(lines.slice(1));
 
   // The blank separator between the header and the body is not part of the body.
   const body = bodyLines.join("\n").replace(LEADING_NEWLINES, "");

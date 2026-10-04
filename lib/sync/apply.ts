@@ -10,29 +10,23 @@
  */
 
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { readJson, writeJson } from "../util/json.ts";
+import { readTextIfExists } from "../util/json.ts";
 import { capture } from "../util/spawn.ts";
 import {
-  ALLOWED_SCRIPTS,
   biomeJson,
   CLI_SEEDS,
-  ENGINES_NODE,
   gitignoreText,
   HOOK_NAMES,
-  type HookName,
   hasNoTs,
   hookLauncher,
   hooksDir,
   LIB_SEEDS,
-  libEasyRange,
-  newPackageJson,
-  packageName,
-  SEEDED_SCRIPTS,
   type SeedFile,
   tsconfigJson,
 } from "./contract.ts";
+import { applyManifest } from "./manifest.ts";
 
 export type ApplyAction = "created" | "updated" | "kept";
 
@@ -58,14 +52,6 @@ export interface ApplyOptions {
    * of the consumer wiring (no seeded manifest keys, no generated hooks).
    */
   self?: boolean;
-}
-
-async function readTextIfExists(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch {
-    return null;
-  }
 }
 
 /** Writes lib-easy-owned content, only when it differs from what is on disk. */
@@ -109,31 +95,6 @@ async function createIfMissing(
   return { action: "created", target, reason: "missing" };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * The group under a manifest key: the user's record when it exists, a fresh
- * one when the key is absent, null when the user holds something else there
- * (never overwritten).
- */
-function manifestGroup(
-  pkg: Record<string, unknown>,
-  key: string,
-): { value: Record<string, unknown>; created: boolean } | null {
-  const existing = pkg[key];
-  if (isRecord(existing)) {
-    return { value: existing, created: false };
-  }
-  if (existing === undefined) {
-    const fresh: Record<string, unknown> = {};
-    pkg[key] = fresh;
-    return { value: fresh, created: true };
-  }
-  return null;
-}
-
 function inGitRepo(root: string): boolean {
   return capture("git", ["rev-parse", "--git-dir"], { cwd: root }).status === 0;
 }
@@ -150,92 +111,59 @@ function ensureGitRepo(root: string): "created" | "kept" {
   return "created";
 }
 
-/** Seeds the manifest keys lib-easy owns, never overwriting user definitions. */
-async function applyManifest(
+/** lib-easy-owned entries: the git repository and its generated hooks. */
+async function applyOwned(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
+  if (!dryRun && ensureGitRepo(root) === "created") {
+    outcomes.push({
+      action: "created",
+      target: "git repository on branch main",
+      reason: "missing",
+    });
+  }
+  if (dryRun && !inGitRepo(root)) {
+    return;
+  }
+  const dir = hooksDir(root);
+  if (dir === null) {
+    return;
+  }
+  const hookOutcomes = await Promise.all(
+    HOOK_NAMES.map((hook) =>
+      writeOwnedFile(join(root, dir, hook), hookLauncher(hook), `${dir}/${hook}`, dryRun),
+    ),
+  );
+  outcomes.push(...hookOutcomes);
+}
+
+/** Advisory files, created only when missing, so user edits are never clobbered. */
+async function applyAdvisory(
   root: string,
   outcomes: EntryOutcome[],
   dryRun: boolean,
-): Promise<boolean> {
-  const manifestPath = join(root, "package.json");
-  const missing = !existsSync(manifestPath);
-  if (missing && dryRun) {
-    outcomes.push({ action: "created", target: "package.json", reason: "missing" });
-    return false;
-  }
-  let pkg: Record<string, unknown>;
-  if (missing) {
-    pkg = JSON.parse(newPackageJson(packageName(root))) as Record<string, unknown>;
-    outcomes.push({ action: "created", target: "package.json", reason: "missing" });
-  } else {
-    pkg = await readJson<Record<string, unknown>>(manifestPath);
-  }
-  let changed = missing;
-  const seeded: [key: string, values: Record<string, string>][] = [
-    ["scripts", SEEDED_SCRIPTS],
-    ["allowScripts", ALLOWED_SCRIPTS],
+): Promise<void> {
+  const advisory: SeedFile[] = [
+    { path: "tsconfig.json", content: tsconfigJson() },
+    { path: "biome.json", content: biomeJson() },
+    { path: ".gitignore", content: gitignoreText() },
   ];
-  for (const [key, values] of seeded) {
-    const group = manifestGroup(pkg, key);
-    if (group === null) {
-      continue;
-    }
-    if (group.created) {
-      changed = true;
-      outcomes.push({ action: "created", target: `package.json ${key}`, reason: "missing" });
-    }
-    for (const [name, value] of Object.entries(values)) {
-      if (name in group.value) {
-        continue;
-      }
-      group.value[name] = value;
-      changed = true;
-      outcomes.push({
-        action: "created",
-        target: `package.json ${key}.${name}`,
-        reason: "missing",
-      });
-    }
-  }
-  const engines = manifestGroup(pkg, "engines");
-  if (engines !== null) {
-    if (engines.created) {
-      changed = true;
-      outcomes.push({ action: "created", target: "package.json engines", reason: "missing" });
-    }
-    if (!("node" in engines.value)) {
-      engines.value.node = ENGINES_NODE;
-      changed = true;
-      outcomes.push({ action: "created", target: "package.json engines.node", reason: "missing" });
-    }
-  }
-  let rangeChanged = false;
-  const devDependencies = manifestGroup(pkg, "devDependencies");
-  if (devDependencies !== null) {
-    if (devDependencies.created) {
-      changed = true;
-      outcomes.push({
-        action: "created",
-        target: "package.json devDependencies",
-        reason: "missing",
-      });
-    }
-    const range = libEasyRange();
-    const current = devDependencies.value["lib-easy"];
-    if (current !== range) {
-      devDependencies.value["lib-easy"] = range;
-      changed = true;
-      rangeChanged = !dryRun;
-      outcomes.push({
-        action: current === undefined ? "created" : "updated",
-        target: "package.json devDependencies.lib-easy",
-        reason: current === undefined ? "missing" : `should be "${range}"`,
-      });
-    }
-  }
-  if (changed && !dryRun) {
-    await writeJson(manifestPath, pkg);
-  }
-  return rangeChanged;
+  const results = await Promise.all(
+    advisory.map((file) => createIfMissing(join(root, file.path), file.content, file.path, dryRun)),
+  );
+  outcomes.push(...results);
+}
+
+/**
+ * Seeds: boilerplate for pristine slots only, so a slot the user has taken
+ * ownership of is never re-added, and a deleted hello world stays deleted.
+ */
+async function applySeeds(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
+  const libPristine = await hasNoTs(root, "lib");
+  const cliPristine = await hasNoTs(root, "cli");
+  const seeds = [...(libPristine ? LIB_SEEDS : []), ...(cliPristine ? CLI_SEEDS : [])];
+  const results = await Promise.all(
+    seeds.map((seed) => createIfMissing(join(root, seed.path), seed.content, seed.path, dryRun)),
+  );
+  outcomes.push(...results);
 }
 
 /** Applies the contract to the project at root and reports every entry. */
@@ -250,49 +178,15 @@ export async function applyContract(
 
   // lib-easy-owned: the git repository and its generated hooks.
   if (!self) {
-    if (!dryRun && ensureGitRepo(root) === "created") {
-      outcomes.push({
-        action: "created",
-        target: "git repository on branch main",
-        reason: "missing",
-      });
-    }
-    if (!dryRun || inGitRepo(root)) {
-      const dir = hooksDir(root);
-      if (dir !== null) {
-        for (const name of HOOK_NAMES) {
-          const hook: HookName = name;
-          outcomes.push(
-            await writeOwnedFile(
-              join(root, dir, hook),
-              hookLauncher(hook),
-              `${dir}/${hook}`,
-              dryRun,
-            ),
-          );
-        }
-      }
-    }
+    await applyOwned(root, outcomes, dryRun);
   }
 
   // Advisory: created only when missing, so user edits are never clobbered.
-  const advisory: SeedFile[] = [
-    { path: "tsconfig.json", content: tsconfigJson() },
-    { path: "biome.json", content: biomeJson() },
-    { path: ".gitignore", content: gitignoreText() },
-  ];
-  for (const file of advisory) {
-    outcomes.push(await createIfMissing(join(root, file.path), file.content, file.path, dryRun));
-  }
+  await applyAdvisory(root, outcomes, dryRun);
 
   // Seeds: boilerplate for pristine slots only, so a slot the user has taken
   // ownership of is never re-added, and a deleted hello world stays deleted.
-  const libPristine = await hasNoTs(root, "lib");
-  const cliPristine = await hasNoTs(root, "cli");
-  const seeds = [...(libPristine ? LIB_SEEDS : []), ...(cliPristine ? CLI_SEEDS : [])];
-  for (const seed of seeds) {
-    outcomes.push(await createIfMissing(join(root, seed.path), seed.content, seed.path, dryRun));
-  }
+  await applySeeds(root, outcomes, dryRun);
 
   // Seeded, user-owned: package.json keys, plus the dependency range sync keeps current.
   if (!self) {

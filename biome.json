@@ -25,7 +25,8 @@
         "noBarrelFile": "off"
       },
       "style": {
-        "useExportsLast": "off"
+        "useExportsLast": "off",
+        "noTernary": "off"
       }
     }
   },

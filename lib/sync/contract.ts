@@ -212,16 +212,13 @@ async function listDir(path: string): Promise<Dirent[]> {
  * counts as pristine: the slot is free to seed.
  */
 export async function hasNoTs(root: string, dir: string): Promise<boolean> {
-  for (const entry of await listDir(join(root, dir))) {
-    if (entry.isDirectory()) {
-      if (!(await hasNoTs(root, join(dir, entry.name)))) {
-        return false;
-      }
-    } else if (entry.name.endsWith(".ts")) {
-      return false;
-    }
+  const entries = await listDir(join(root, dir));
+  if (entries.some((entry) => !entry.isDirectory() && entry.name.endsWith(".ts"))) {
+    return false;
   }
-  return true;
+  const subdirs = entries.filter((entry) => entry.isDirectory());
+  const nested = await Promise.all(subdirs.map((entry) => hasNoTs(root, join(dir, entry.name))));
+  return nested.every((pristine) => pristine);
 }
 
 /**

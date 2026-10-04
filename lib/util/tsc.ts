@@ -10,9 +10,9 @@ export type TscSourceFile = NonNullable<ReturnType<TscProject["program"]["getSou
 
 export interface TscSourceFiles {
   /** The project for the file, throwing when none could be opened for it. */
-  project(path: string): TscProject;
+  project: (path: string) => TscProject;
   /** The parsed source file, throwing when it is not part of the project. */
-  file(path: string): TscSourceFile;
+  file: (path: string) => TscSourceFile;
 }
 
 /**

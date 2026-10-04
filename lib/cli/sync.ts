@@ -9,9 +9,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { runChecks } from "../check/run.ts";
-import { applyContract } from "../sync/apply.ts";
+import { applyContract, type EntryOutcome } from "../sync/apply.ts";
 import { manifestName } from "../sync/contract.ts";
-import { configFindings } from "../sync/findings.ts";
+import { configFindings, type Finding } from "../sync/findings.ts";
 import { printErrLine, printLine } from "../util/out.ts";
 import { runAttached } from "../util/spawn.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
@@ -24,6 +24,48 @@ async function installIfMissing(root: string, streams: Streams): Promise<void> {
   }
   printLine("sync: node_modules is missing; running npm install", streams);
   await runAttached("npm", ["install"], { cwd: root, streams });
+}
+
+/** Prints the outcome lines; true when a --check report found drift. */
+function reportOutcomes(outcomes: EntryOutcome[], check: boolean, streams: Streams): boolean {
+  let failed = false;
+  for (const outcome of outcomes) {
+    if (outcome.action === "kept" || !check) {
+      printLine(`${outcome.action}  ${outcome.target}`, streams);
+    } else {
+      failed = true;
+      printLine(
+        `FAIL  ${outcome.target}: ${outcome.reason ?? "drifts from the lib-easy contract"}; run lib-easy sync`,
+        streams,
+      );
+    }
+  }
+  return failed;
+}
+
+/** Prints the failed findings; true when any finding is not ok. */
+function reportFindings(findings: Finding[], streams: Streams): boolean {
+  let failed = false;
+  for (const finding of findings) {
+    if (!finding.ok) {
+      failed = true;
+      printLine(`FAIL  ${finding.name}: ${finding.message}`, streams);
+    }
+  }
+  return failed;
+}
+
+/**
+ * After the dependency range was written: tell the user to install, or — right
+ * after a fresh bootstrap seeded the manifest — install the toolchain now so
+ * the checks below can run.
+ */
+async function handleRangeChange(root: string, check: boolean, streams: Streams): Promise<void> {
+  if (check || existsSync(join(root, "node_modules"))) {
+    printLine("sync: lib-easy dependency range updated; run `npm install` to install it", streams);
+    return;
+  }
+  await installIfMissing(root, streams);
 }
 
 /**
@@ -59,36 +101,11 @@ export async function runCommand(
     await bootstrap(root, streams);
   }
   const { outcomes, rangeChanged } = await applyContract(root, { dryRun: check, self });
-  let failed = false;
-  for (const outcome of outcomes) {
-    if (outcome.action === "kept" || !check) {
-      printLine(`${outcome.action}  ${outcome.target}`, streams);
-    } else {
-      failed = true;
-      printLine(
-        `FAIL  ${outcome.target}: ${outcome.reason ?? "drifts from the lib-easy contract"}; run lib-easy sync`,
-        streams,
-      );
-    }
-  }
+  let failed = reportOutcomes(outcomes, check, streams);
   if (rangeChanged) {
-    if (check || existsSync(join(root, "node_modules"))) {
-      printLine(
-        "sync: lib-easy dependency range updated; run `npm install` to install it",
-        streams,
-      );
-    } else {
-      // A fresh bootstrap just seeded the manifest; install the toolchain now
-      // so the checks below can run.
-      await installIfMissing(root, streams);
-    }
+    await handleRangeChange(root, check, streams);
   }
-  for (const finding of await configFindings(root)) {
-    if (!finding.ok) {
-      failed = true;
-      printLine(`FAIL  ${finding.name}: ${finding.message}`, streams);
-    }
-  }
+  failed = reportFindings(await configFindings(root), streams) || failed;
   const code = await runChecks(root, streams);
   return failed || code !== 0 ? 1 : 0;
 }

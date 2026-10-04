@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { nodeSatisfiesRange, validateNpmName } from "../util/npm.ts";
 import { applyContract } from "./apply.ts";
 import { DEFAULT_CHECK_BUILD, libEasyRange } from "./contract.ts";
-import { configFindings, nodeSatisfiesRange, validateNpmName } from "./findings.ts";
+import { configFindings } from "./findings.ts";
 
 async function tempProject(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "lib-easy-sync-"));

@@ -22,12 +22,15 @@ interface ToolRun {
   maxLines?: number;
 }
 
+/** Tool output is tailed to this many lines in error messages by default. */
+const DEFAULT_MAX_LINES = 20;
+
 /** Runs a tool synchronously; throws with its tailed output when it fails. */
 function runTool(label: string, run: ToolRun): void {
   const result = capture(run.command, run.args, run.options);
   if (result.status !== 0) {
     const output = `${result.stdout}${result.stderr}`.trim();
-    throw new Error(`${label} failed:\n${tail(output, run.maxLines ?? 20)}`);
+    throw new Error(`${label} failed:\n${tail(output, run.maxLines ?? DEFAULT_MAX_LINES)}`);
   }
 }
 

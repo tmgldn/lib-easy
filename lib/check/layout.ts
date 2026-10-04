@@ -18,18 +18,38 @@ async function walk(root: string, subdir = ""): Promise<Walked> {
   for (const entry of entries) {
     const relative = subdir === "" ? entry.name : `${subdir}/${entry.name}`;
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) {
-        continue;
+      if (!SKIP_DIRS.has(entry.name)) {
+        dirs.push(relative);
+        // biome-ignore lint/performance/noAwaitInLoops: the walk is depth-first, nested results interleave in readdir order
+        const nested = await walk(root, relative);
+        files.push(...nested.files);
+        dirs.push(...nested.dirs);
       }
-      dirs.push(relative);
-      const nested = await walk(root, relative);
-      files.push(...nested.files);
-      dirs.push(...nested.dirs);
     } else {
       files.push(relative);
     }
   }
   return { files, dirs };
+}
+
+/** The problems with cli entrypoints holding more than `export ... from` statements. */
+async function cliEntryProblems(root: string, cliEntryPoints: string[]): Promise<string[]> {
+  const problems: string[] = [];
+  const absolutePaths = cliEntryPoints.map((file) => join(root, file));
+  const parsed = await parseFiles(absolutePaths);
+  for (const [index, file] of cliEntryPoints.entries()) {
+    const parsedFile = parsed.get(absolutePaths[index] ?? "");
+    if (parsedFile) {
+      for (const statement of parsedFile.statements) {
+        if (!statement.isExportFrom) {
+          problems.push(
+            `${file}: only "export ... from" statements are allowed, found ${statement.kindName}`,
+          );
+        }
+      }
+    }
+  }
+  return problems;
 }
 
 /**
@@ -63,21 +83,7 @@ export async function checkLayout(root: string): Promise<string[]> {
     }
   }
 
-  const absolutePaths = cliEntryPoints.map((file) => join(root, file));
-  const parsed = await parseFiles(absolutePaths);
-  for (const [index, file] of cliEntryPoints.entries()) {
-    const parsedFile = parsed.get(absolutePaths[index] ?? "");
-    if (parsedFile === undefined) {
-      continue;
-    }
-    for (const statement of parsedFile.statements) {
-      if (!statement.isExportFrom) {
-        problems.push(
-          `${file}: only "export ... from" statements are allowed, found ${statement.kindName}`,
-        );
-      }
-    }
-  }
+  problems.push(...(await cliEntryProblems(root, cliEntryPoints)));
 
   return problems;
 }

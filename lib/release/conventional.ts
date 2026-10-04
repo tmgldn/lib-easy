@@ -46,10 +46,7 @@ export function latestVersionTag(tags: string[]): Version | null {
   let latest: Version | null = null;
   for (const tag of tags) {
     const version = parseVersion(tag.trim().replace(VERSION_TAG_PREFIX, ""));
-    if (version === null) {
-      continue;
-    }
-    if (latest === null || isFirstBefore(latest, version)) {
+    if (version !== null && (latest === null || isFirstBefore(latest, version))) {
       latest = version;
     }
   }
@@ -91,13 +88,12 @@ export function commitsSinceLastTag(root: string): { tag: string | null; commits
   const commits: GitLogCommit[] = [];
   for (const record of log.stdout.split("\x1e")) {
     const trimmed = record.trim();
-    if (trimmed === "") {
-      continue;
+    if (trimmed !== "") {
+      const separator = trimmed.indexOf("\x1f");
+      const hash = separator === -1 ? trimmed : trimmed.slice(0, separator);
+      const message = separator === -1 ? "" : trimmed.slice(separator + 1);
+      commits.push({ hash, message });
     }
-    const separator = trimmed.indexOf("\x1f");
-    const hash = separator === -1 ? trimmed : trimmed.slice(0, separator);
-    const message = separator === -1 ? "" : trimmed.slice(separator + 1);
-    commits.push({ hash, message });
   }
   return { tag: latest === null ? null : `v${versionToString(latest)}`, commits };
 }

@@ -17,6 +17,15 @@ export interface SpawnOptions {
   streams?: Streams;
 }
 
+/**
+ * The environment children inherit: the caller's override, else the process
+ * environment, so spawned tools see the same world their parent runs in.
+ */
+function childEnv(options?: SpawnOptions): NodeJS.ProcessEnv | Record<string, string | undefined> {
+  // biome-ignore lint/style/noProcessEnv: children inherit the parent environment by design
+  return options?.env ?? process.env;
+}
+
 /** Runs a command synchronously and captures stdout/stderr as utf8. */
 export function capture(
   command: string,
@@ -25,7 +34,7 @@ export function capture(
 ): CapturedResult {
   const result = spawnSync(command, args, {
     cwd: options?.cwd,
-    env: options?.env ?? process.env,
+    env: childEnv(options),
     encoding: "utf8",
   });
   return {
@@ -64,7 +73,7 @@ export function runAttached(
   args: readonly string[],
   options?: SpawnOptions,
 ): Promise<number | null> {
-  const shared = { cwd: options?.cwd, env: options?.env ?? process.env };
+  const shared = { cwd: options?.cwd, env: childEnv(options) };
   if ((options?.streams ?? processStreams) === processStreams) {
     return attach(spawn(command, args, { ...shared, stdio: "inherit" }));
   }
@@ -78,7 +87,7 @@ export function runAttached(
  * user-configured commands whose arguments were shell-escaped by the caller.
  */
 export function runShellAttached(command: string, options?: SpawnOptions): Promise<number | null> {
-  const shared = { cwd: options?.cwd, env: options?.env ?? process.env };
+  const shared = { cwd: options?.cwd, env: childEnv(options) };
   if ((options?.streams ?? processStreams) === processStreams) {
     return attach(spawn(command, { ...shared, shell: true, stdio: "inherit" }));
   }

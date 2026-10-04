@@ -16,6 +16,8 @@ export interface BuildResult {
 
 const scopedPackagePrefix = /^@[^/]+\//;
 const tsExtension = /\.ts$/;
+/** File mode with the executable bit set, for the generated bins. */
+const EXECUTABLE_MODE = 0o755;
 
 function binNameFor(entryName: string, packageName: string): string {
   if (entryName === "index.ts") {
@@ -114,19 +116,18 @@ export async function buildProject(root: string): Promise<BuildResult> {
     .map((dirent) => dirent.name);
 
   const exportsRun = await entrypointsExportingRun(root, entries);
-  const bins: string[] = [];
   const binDir = join(root, "dist", "bin");
   await mkdir(binDir, { recursive: true });
-  for (const entry of entries) {
-    if (exportsRun.get(entry) !== true) {
-      continue;
-    }
-    const relative = `dist/bin/${binNameFor(entry, packageName)}.js`;
-    const path = join(root, relative);
-    await writeFile(path, binContent(entry));
-    await chmod(path, 0o755);
-    bins.push(relative);
-  }
+  const runnable = entries.filter((entry) => exportsRun.get(entry) === true);
+  const bins = await Promise.all(
+    runnable.map(async (entry) => {
+      const relative = `dist/bin/${binNameFor(entry, packageName)}.js`;
+      const path = join(root, relative);
+      await writeFile(path, binContent(entry));
+      await chmod(path, EXECUTABLE_MODE);
+      return relative;
+    }),
+  );
 
   return { outDir: "dist", entrypoints: entries.map((entry) => `cli/${entry}`), bins };
 }

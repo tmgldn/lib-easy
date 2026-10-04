@@ -6,7 +6,7 @@ import {
   nextVersion,
   overridesComputed,
   parseVersion,
-  prereleaseOf,
+  preReleaseOf,
   type Version,
   versionToString,
 } from "./version.ts";
@@ -19,12 +19,12 @@ function parse(version: string): Version {
   return parsed;
 }
 
-test("prereleaseOf recognises the alpha, beta and rc channels", () => {
-  deepStrictEqual(prereleaseOf(parse("5.4.3-alpha.1")), { channel: "alpha", number: 1 });
-  deepStrictEqual(prereleaseOf(parse("5.4.3-beta.0")), { channel: "beta", number: 0 });
-  deepStrictEqual(prereleaseOf(parse("5.4.3-rc.12")), { channel: "rc", number: 12 });
-  equal(prereleaseOf(parse("5.4.3")), null);
-  equal(prereleaseOf(parse("0.0.0-new")), null);
+test("preReleaseOf recognises the alpha, beta and rc channels", () => {
+  deepStrictEqual(preReleaseOf(parse("5.4.3-alpha.1")), { channel: "alpha", number: 1 });
+  deepStrictEqual(preReleaseOf(parse("5.4.3-beta.0")), { channel: "beta", number: 0 });
+  deepStrictEqual(preReleaseOf(parse("5.4.3-rc.12")), { channel: "rc", number: 12 });
+  equal(preReleaseOf(parse("5.4.3")), null);
+  equal(preReleaseOf(parse("0.0.0-new")), null);
 });
 
 test("compareVersions orders [major, minor, patch, channel, number]", () => {
@@ -44,7 +44,7 @@ test("isFirstBefore agrees with compareVersions", () => {
   equal(isFirstBefore(parse("5.4.2"), parse("5.4.3")), true);
 });
 
-test("nextVersion bumps the prerelease number for any change, breaking included", () => {
+test("nextVersion bumps the preRelease number for any change, breaking included", () => {
   equal(versionToString(nextVersion(parse("5.4.3-alpha.1"), "patch")), "5.4.3-alpha.2");
   equal(versionToString(nextVersion(parse("5.4.3-alpha.1"), "minor")), "5.4.3-alpha.2");
   equal(versionToString(nextVersion(parse("5.4.3-alpha.1"), "major")), "5.4.3-alpha.2");
@@ -65,7 +65,7 @@ test("overridesComputed accepts exactly the package.json versions that win", () 
   equal(overridesComputed(parse("5.4.3-alpha.3"), parse("5.4.3-alpha.2")), true);
   equal(overridesComputed(parse("5.4.3"), parse("5.4.3-rc.2")), true);
   equal(overridesComputed(parse("5.5.0-alpha.0"), parse("5.4.3")), true);
-  // the developer asking for a prerelease of the version being cut
+  // the developer asking for a preRelease of the version being cut
   equal(overridesComputed(parse("5.4.3-alpha.0"), parse("5.4.3")), true);
   // not ahead: the computed version wins
   equal(overridesComputed(parse("5.4.3-alpha.1"), parse("5.4.3-alpha.2")), false);
