@@ -18,6 +18,12 @@ export interface TemplateOptions {
   name: string;
   /** lib-easy version the templates render for (the devDependency pin). */
   libEasyVersion: string;
+  /** user's name, from git config */
+  usersName: string;
+  /** user's email, from git config */
+  usersEmail: string;
+  /** year */
+  year: string;
 }
 
 /** One file in the template tree, at its version and project-relative path. */
@@ -36,11 +42,6 @@ export function defaultTemplatesRoot(): string {
   return join(libEasyRoot(), "templates");
 }
 
-/** The bin name a package exposes: the package name without its scope. */
-export function binNameFor(name: string): string {
-  return name.replace(scopedPackagePrefix, "");
-}
-
 /** Renders the {{name}}, {{binName}} and {{libEasyVersion}} template tokens. */
 export function renderTemplate(content: string, options: TemplateOptions): string {
   return content.replace(TOKEN, (token, key: string) => {
@@ -48,10 +49,19 @@ export function renderTemplate(content: string, options: TemplateOptions): strin
       return options.name;
     }
     if (key === "binName") {
-      return binNameFor(options.name);
+      return options.name.replace(scopedPackagePrefix, "");
     }
     if (key === "libEasyVersion") {
       return options.libEasyVersion;
+    }
+    if (key === "usersName") {
+      return options.usersName;
+    }
+    if (key === "year") {
+      return options.year;
+    }
+    if (key === "year") {
+      return options.year;
     }
     throw new Error(`unknown template token "${token}"`);
   });

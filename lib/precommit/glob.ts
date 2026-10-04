@@ -1,5 +1,5 @@
 /**
- * Glob matching and shell escaping for the pre-commit staged-file runner,
+ * Glob matching and shell escaping for the preCommit staged-file runner,
  * absorbing lint-time's approach: a tiny glob dialect (no third-party
  * matchers) and POSIX single-quote escaping.
  */

@@ -26,6 +26,7 @@ import {
   templateAdditions,
   writeTemplateFile,
 } from "./templates.ts";
+import { capture } from "../util/spawn.ts";
 
 export interface Migration {
   /** The lib-easy version that ships this migration. */
@@ -193,7 +194,13 @@ export async function projectTemplateOptions(root: string): Promise<TemplateOpti
       // An unreadable manifest keeps the directory name.
     }
   }
-  return { name, libEasyVersion: libEasyVersion() };
+  return {
+    name,
+    libEasyVersion: libEasyVersion(),
+    year: new Date().getFullYear.toString(),
+    usersName: capture("git", ["config", "user.name"], { cwd: root }).stdout.trim(),
+    usersEmail: capture("git", ["config", "user.email"], { cwd: root }).stdout.trim(),
+  };
 }
 
 /** The lib-easy version pinned in the project's dependencies, or null. */

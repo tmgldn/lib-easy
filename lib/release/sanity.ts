@@ -60,8 +60,8 @@ export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | nu
   if (pkg.scripts?.build === undefined) {
     errors.push("package.json should include a build script");
   }
-  if (pkg.scripts?.["check-build"] === undefined) {
-    errors.push('package.json should include a "check-build" script');
+  if (pkg.scripts?.checkBuild === undefined) {
+    errors.push('package.json should include a "checkBuild" script');
   }
   if (pkg.scripts?.prepublishOnly === undefined) {
     errors.push('package.json should include a "prepublishOnly" script');

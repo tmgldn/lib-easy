@@ -3,12 +3,25 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { capture } from "../util/spawn.ts";
 
-/** Hooks lib-easy installs and wires through `core.hooksPath`. */
+/** Hook files lib-easy installs and wires through `core.hooksPath`. */
 export const HOOK_NAMES = ["pre-commit", "commit-msg", "pre-push"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
+/** The CLI command each git hook dispatches to. */
+function hookCommand(name: HookName): string {
+  switch (name) {
+    case "pre-commit":
+      return "preCommit";
+    case "commit-msg":
+      return "commitMsg";
+    case "pre-push":
+      return "prePush";
+  }
+}
+
 function hookLauncher(name: HookName): string {
+  const command = hookCommand(name);
   return `#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -24,7 +37,7 @@ try {
   process.exit(1);
 }
 const bin = join(libEasyRoot, "dist/lib/cli/run.js");
-const result = spawnSync(process.execPath, [bin, "${name}", ...process.argv.slice(2)], {
+const result = spawnSync(process.execPath, [bin, "${command}", ...process.argv.slice(2)], {
   stdio: "inherit",
 });
 if (result.error !== undefined) {

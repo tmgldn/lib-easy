@@ -4,7 +4,7 @@
  * single space after the colon, an empty line after the header); the body
  * and footers follow Conventional Commits 1.0.0. `parseCommitMessage`
  * returns the parsed commit plus positioned problems in a single pass: the
- * commit-msg hook renders the problems, the release flow classifies the
+ * commitMsg hook renders the problems, the release flow classifies the
  * commit, and the changelog renders its entries from this one source.
  *
  * Footers are the last paragraph of the message. A footer line is

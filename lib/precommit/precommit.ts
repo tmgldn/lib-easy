@@ -66,7 +66,7 @@ export async function runPrecommit(
     config = packageJson.precommit;
   } catch (readError) {
     printErrLine(
-      `pre-commit: could not read package.json: ${
+      `preCommit: could not read package.json: ${
         readError instanceof Error ? readError.message : readError
       }`,
       streams,
@@ -74,12 +74,12 @@ export async function runPrecommit(
     return 1;
   }
   if (config === undefined) {
-    printLine('pre-commit: no "precommit" config, nothing to do', streams);
+    printLine('preCommit: no "precommit" config, nothing to do', streams);
     return 0;
   }
   const { instructions, error } = parseInstructions(config);
   if (instructions === undefined || error !== undefined) {
-    printErrLine(`pre-commit: ${error ?? "invalid config"}`, streams);
+    printErrLine(`preCommit: ${error ?? "invalid config"}`, streams);
     return 1;
   }
 
@@ -87,7 +87,7 @@ export async function runPrecommit(
     cwd: root,
   });
   if (staged.status !== 0) {
-    printErrLine("pre-commit: git diff failed; is this a git repository?", streams);
+    printErrLine("preCommit: git diff failed; is this a git repository?", streams);
     return 1;
   }
   const filePaths = staged.stdout
@@ -95,7 +95,7 @@ export async function runPrecommit(
     .map((line) => line.trim())
     .filter((line) => line !== "");
   if (filePaths.length === 0) {
-    printLine("pre-commit: nothing staged", streams);
+    printLine("preCommit: nothing staged", streams);
     return 0;
   }
 
@@ -107,10 +107,10 @@ export async function runPrecommit(
         .map((entry) => shellEscape(entry.filePath));
       for (const chunk of chunkPaths(command, paths)) {
         const full = `${command} ${chunk.join(" ")}`.trimEnd();
-        printLine(`pre-commit: ${full}`, streams);
+        printLine(`preCommit: ${full}`, streams);
         const code = await runShellAttached(full, { cwd: root, streams });
         if (code !== 0) {
-          printErrLine(`pre-commit: "${command}" failed`, streams);
+          printErrLine(`preCommit: "${command}" failed`, streams);
           return 1;
         }
       }

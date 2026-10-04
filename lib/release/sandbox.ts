@@ -7,7 +7,7 @@
  * ahead/behind counts, missing upstreams, detached heads, failed fetches,
  * failed tags and logs, failed pushes and tag collisions. `MockNpm` is a fake
  * registry: `npm show` answers from a local version store, `npm publish`
- * records the tarball and bumps the store, and audit/check-build are
+ * records the tarball and bumps the store, and audit/checkBuild are
  * scriptable, as are the `npm whoami` / `npm owner ls` answers behind the
  * release ownership check. `ProcessRouter` is the spawn-seam executor wiring
  * both into
@@ -387,7 +387,7 @@ export interface MockPublish {
   version: string;
 }
 
-/** How `npm run check-build` answers: clean, failing, or the real test child. */
+/** How `npm run checkBuild` answers: clean, failing, or the real test child. */
 export type MockCheckBuild = "ok" | "fail" | "real";
 
 /** A fake npm registry processing the argv lib-easy emits. */
@@ -467,7 +467,7 @@ export class MockNpm {
         return 1;
       }
     },
-    "run check-build": async (args, cwd) => {
+    "run checkBuild": async (args, cwd) => {
       if (args.length !== 2) {
         unsupportedNpm(args);
       }

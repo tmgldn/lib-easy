@@ -8,7 +8,7 @@ import { processStreams, type Streams } from "../util/streams.ts";
  * `npm publish`. There is no external CI, so the full `lib-easy check` must
  * pass first, then the release flow runs: preconditions, sanity checks,
  * audit, version inference, interactive confirmation, version bump,
- * changelog, clean reinstall, build, check-build, license banners, commit,
+ * changelog, clean reinstall, build, checkBuild, license banners, commit,
  * tag and push. `npm publish` is run by the user afterwards.
  */
 export async function runCommand(streams: Streams = processStreams): Promise<number> {

@@ -2,11 +2,16 @@
   "name": "{{name}}",
   "version": "0.1.0",
   "type": "module",
+  "license": "AGPL-3.0-only",
   "exports": {
     ".": "./dist/cli/index.js"
   },
   "bin": {
     "{{binName}}": "./dist/bin/{{binName}}.js"
+  },
+  "author": {
+    "name": "{{usersName}}",
+    "email": "{{usersEmail}}"
   },
   "files": [
     "dist"
@@ -21,7 +26,7 @@
     "dev": "lib-easy dev",
     "coverage": "lib-easy coverage",
     "build": "lib-easy build",
-    "check-build": "exit 1",
+    "checkBuild": "exit 1",
     "test": "node --test \"lib/**/*.test.ts\"",
     "prepublishOnly": "lib-easy pre-publish"
   },

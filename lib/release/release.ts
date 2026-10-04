@@ -4,7 +4,7 @@
  * `npm audit`, semantic-release style version inference from the npm registry
  * (with an ownership check when the name is already published) and
  * conventional commits, an interactive confirmation, then version bump,
- * changelog, clean reinstall, build, check-build, license banners, commit,
+ * changelog, clean reinstall, build, checkBuild, license banners, commit,
  * tag and push. `npm publish` is left to the user.
  */
 
@@ -425,7 +425,7 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
       },
     ],
     ["run the build", () => deps.npm(["run", "build"])],
-    ["run check-build", () => deps.npm(["run", "check-build"])],
+    ["run checkBuild", () => deps.npm(["run", "checkBuild"])],
     [
       "inject license banners into the build output",
       async () => {

@@ -5,7 +5,7 @@ import { processStreams, type Streams } from "../util/streams.ts";
 import { formatProblems, parseCommitMessage } from "./commit.ts";
 
 /**
- * Validates the commit message file the git commit-msg hook receives.
+ * Validates the commit message file the git commitMsg hook receives.
  * Returns a process exit code.
  */
 export async function commitMsgHook(
@@ -15,15 +15,15 @@ export async function commitMsgHook(
 ): Promise<number> {
   const [messageFile] = argv;
   if (messageFile === undefined) {
-    printErrLine("commit-msg: needs the message file path", streams);
+    printErrLine("commitMsg: needs the message file path", streams);
     return 1;
   }
   const message = await readFile(resolve(root, messageFile), "utf8");
   const { commit, problems } = parseCommitMessage(message);
   if (commit === null || problems.length > 0) {
-    printErrLine("commit-msg: rejected", streams);
+    printErrLine("commitMsg: rejected", streams);
     printErrLine(formatProblems(problems), streams);
-    printErrLine('commit-msg: expected "<type>[scope][!]: <description>"', streams);
+    printErrLine('commitMsg: expected "<type>[scope][!]: <description>"', streams);
     return 1;
   }
   return 0;

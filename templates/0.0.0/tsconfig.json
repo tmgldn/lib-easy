@@ -1,4 +1,5 @@
 {
   "extends": "lib-easy/tsconfig.json",
+  "compilerOptions": { "rootDir": "." },
   "include": ["cli/**/*.ts", "lib/**/*.ts"]
 }

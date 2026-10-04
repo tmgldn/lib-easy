@@ -45,12 +45,12 @@ function configMessage(file: string, expected: string, config: unknown, ok: bool
 
 function checkBuildMessage(checkBuild: unknown): string {
   if (typeof checkBuild === "string" && checkBuild !== "exit 1") {
-    return `check-build runs "${checkBuild}"`;
+    return `checkBuild runs "${checkBuild}"`;
   }
   if (checkBuild === undefined) {
-    return 'package.json scripts must include a project-specific "check-build"';
+    return 'package.json scripts must include a project-specific "checkBuild"';
   }
-  return 'check-build is still the "exit 1" tripwire; implement a project-specific check';
+  return 'checkBuild is still the "exit 1" tripwire; implement a project-specific check';
 }
 
 function hooksMessage(hooksInstalled: boolean, self: boolean): string {
@@ -64,7 +64,7 @@ function hooksMessage(hooksInstalled: boolean, self: boolean): string {
 }
 
 /**
- * Sanity checks everything: configs actually extend lib-easy's, check-build is
+ * Sanity checks everything: configs actually extend lib-easy's, checkBuild is
  * not the tripwire, and git hooks are installed via core.hooksPath.
  */
 export async function diagnose(root: string): Promise<DoctorFinding[]> {
@@ -95,9 +95,9 @@ export async function diagnose(root: string): Promise<DoctorFinding[]> {
       : configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsConfig, tsOk),
   });
 
-  const checkBuild = packageJson?.scripts?.["check-build"];
+  const checkBuild = packageJson?.scripts?.checkBuild;
   findings.push({
-    name: "check-build",
+    name: "checkBuild",
     ok: typeof checkBuild === "string" && checkBuild !== "exit 1",
     message: checkBuildMessage(checkBuild),
   });

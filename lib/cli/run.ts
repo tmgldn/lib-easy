@@ -1,5 +1,5 @@
 import { runChecks } from "../check/run.ts";
-import { commitMsgHook } from "../commit/commit-msg.ts";
+import { commitMsgHook } from "../commit/commitMsg.ts";
 import { runPrecommit } from "../precommit/precommit.ts";
 import { errorMessage, printErrLine, printLine } from "../util/out.ts";
 import { libEasyVersion } from "../util/self.ts";
@@ -32,9 +32,9 @@ const commands: Record<string, CommandFn> = {
   coverage,
   "pre-publish": prePublish,
   // Hidden commands
-  "pre-commit": (streams) => runPrecommit(process.cwd(), streams),
-  "pre-push": (streams) => runChecks(process.cwd(), streams),
-  "commit-msg": (streams, argv) => commitMsgHook(process.cwd(), argv, streams),
+  preCommit: (streams) => runPrecommit(process.cwd(), streams),
+  prePush: (streams) => runChecks(process.cwd(), streams),
+  commitMsg: (streams, argv) => commitMsgHook(process.cwd(), argv, streams),
 };
 
 const usage = `usage: lib-easy <command>
