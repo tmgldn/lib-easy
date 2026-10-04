@@ -41,7 +41,7 @@
     "dev": "node --test --watch \"lib/**/*.test.ts\"",
     "coverage": "node --test --experimental-test-coverage \"lib/**/*.test.ts\"",
     "build": "node lib/cli/run.ts build",
-    "prepublishOnly": "node lib/cli/run.ts pre-publish",
+    "prepublishOnly": "node lib/cli/run.ts prePublish",
     "checkBuild": "exit 0",
     "test": "node --test \"lib/**/*.test.ts\""
   },

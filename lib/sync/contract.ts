@@ -100,14 +100,21 @@ coverage/
 `;
 }
 
+/**
+ * The checkBuild a fresh project starts from: a single test of the boilerplate
+ * package through both its entrypoints, run against the build output. It is
+ * the template default, not the project's own check — each lib replaces it.
+ */
+export const DEFAULT_CHECK_BUILD = "node --test dist/lib/index.test.js";
+
 /** The package.json scripts lib-easy seeds; user-owned, so never overwritten. */
 export const SEEDED_SCRIPTS: Record<string, string> = {
   dev: "lib-easy dev",
   coverage: "lib-easy coverage",
   build: "lib-easy build",
-  checkBuild: "exit 1",
+  checkBuild: DEFAULT_CHECK_BUILD,
   test: 'node --test "lib/**/*.test.ts"',
-  prepublishOnly: "lib-easy pre-publish",
+  prepublishOnly: "lib-easy prePublish",
 };
 
 /** The lifecycle scripts lib-easy is allowed to run in a consumer project. */
@@ -143,10 +150,12 @@ export const LIB_SEEDS: SeedFile[] = [
     path: "lib/index.test.ts",
     content: `import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
+import { run } from "../cli/index.ts";
 import { greet } from "./index.ts";
 
-test("greet", () => {
+test("the boilerplate package works from both cli and api", async () => {
   strictEqual(greet("world"), "hello, world");
+  strictEqual(await run([]), 0);
 });
 `,
   },

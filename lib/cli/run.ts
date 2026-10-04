@@ -1,13 +1,13 @@
 import { runChecks } from "../check/run.ts";
 import { commitMsgHook } from "../commit/commitMsg.ts";
-import { runPrecommit } from "../precommit/precommit.ts";
+import { runPreCommit } from "../preCommit/preCommit.ts";
 import { errorMessage, printErrLine, printLine } from "../util/out.ts";
 import { libEasyVersion } from "../util/self.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
 import { runCommand as build } from "./build.ts";
 import { runCommand as coverage } from "./coverage.ts";
 import { runCommand as dev } from "./dev.ts";
-import { runCommand as prePublish } from "./pre-publish.ts";
+import { runCommand as prePublish } from "./prePublish.ts";
 import { runCommand as sync } from "./sync.ts";
 
 type CommandFn = (streams: Streams, argv: string[]) => number | Promise<number>;
@@ -24,9 +24,9 @@ const commands: Record<string, CommandFn> = {
   dev,
   coverage,
   sync,
-  "pre-publish": prePublish,
+  prePublish,
   // Hidden commands
-  preCommit: (streams) => runPrecommit(process.cwd(), streams),
+  preCommit: (streams) => runPreCommit(process.cwd(), streams),
   prePush: (streams) => runChecks(process.cwd(), streams),
   commitMsg: (streams, argv) => commitMsgHook(process.cwd(), argv, streams),
 };
@@ -38,7 +38,7 @@ commands:
   dev         run tests in watch mode
   coverage    run the tests with coverage
   sync        converge the project onto the lib-easy contract, then run the checks
-  pre-publish run the release flow up to, but not including, npm publish
+  prePublish run the release flow up to, but not including, npm publish
 
   sync --check is the report-only mode: the drift and the same checks, never writing`;
 

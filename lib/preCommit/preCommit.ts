@@ -56,7 +56,7 @@ function parseInstructions(config: unknown): { instructions?: Instruction[]; err
 }
 
 /** Runs the staged-file pipelines; returns a process exit code. */
-export async function runPrecommit(
+export async function runPreCommit(
   root: string,
   streams: Streams = processStreams,
 ): Promise<number> {

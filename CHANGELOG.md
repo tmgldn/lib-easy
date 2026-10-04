@@ -21,7 +21,7 @@
 
 ### Bug Fixes
 
-- clear the lint warnings that gate pre-publish
+- clear the lint warnings that gate prePublish
 - repair the fresh-consumer init and release flows
 
 ## v0.2.1

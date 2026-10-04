@@ -18,7 +18,7 @@ used as-is. Everything else must be achievable with Node built-ins (`node:fs/pro
 I want many lightweight checks, without external npm libraries.
 
 There is **no external CI**. All checks must run locally and are wired through git and npm hooks,
-and publish checks run inside the pre-publish flow. `lib-easy sync --check` is the aggregate
+and publish checks run inside the prePublish flow. `lib-easy sync --check` is the aggregate
 command: the same report without writing. There is only the minimum configuration
 possible, with defaults inferred from the environment or provided through extra keys in package.json.
 
@@ -43,14 +43,17 @@ What sync may write depends on the tier of each contract entry:
 Boilerplate (the hello-world `lib/` and `cli/` seeds) is guarded by structural predicates, not
 markers: a slot is seeded only while it has no .ts files at all, so a user-owned slot is never
 re-added. A restructured project with no entrypoint is a FAIL finding, not a regeneration.
-Absent README/LICENCE is likewise a finding — prose the user removed stays removed. Sync never
-runs npm install; it updates the dependency range and tells the user to install.
+Absent README/LICENCE is likewise a finding — prose the user removed stays removed. Sync
+bootstraps before anything else — `git init` when there is no repository, `npm install` when
+node_modules is missing (including right after seeding a fresh manifest) — and otherwise only
+updates the dependency range and tells the user to install. `sync --check` never writes, so it
+skips the bootstrap.
 
 Config checks (package.json shape, README, engines vs the running node, the checkBuild
-tripwire, npm name validity, configs extending the shared bases) live in one place,
-`lib/sync/findings.ts`, reported by sync and refused on by pre-publish. The moment-in-time
+default, npm name validity, configs extending the shared bases) live in one place,
+`lib/sync/findings.ts`, reported by sync and refused on by prePublish. The moment-in-time
 state checks (clean tree, branch, upstream, npm login) stay in the release flow. The check
-registry lives in `lib/check/` and is shared by `sync --check`, the pre-push hook and pre-publish.
+registry lives in `lib/check/` and is shared by `sync --check`, the pre-push hook and prePublish.
 
 ## Repository layout
 
@@ -71,9 +74,10 @@ The layout structure is fixed.
   - `"coverage": "lib-easy coverage"` (runs `node --test --experimental-test-coverage`)
   - `"test": "node --test \"lib/**/*.test.ts\""`
   - `"build": "lib-easy build"`
-  - `"checkBuild": "exit 1"` — deliberate tripwire, forcing each lib to implement its own
-    project-specific checkBuild
-  - `"prepublishOnly": "lib-easy pre-publish"` — `npm publish` runs the release flow itself
+  - `"checkBuild": "node --test dist/lib/index.test.js"` — the template default: a single test
+    of the boilerplate package through both its cli and api entrypoints, against the build
+    output; each lib replaces it with its own project-specific checkBuild
+  - `"prepublishOnly": "lib-easy prePublish"` — `npm publish` runs the release flow itself
 - The project package.json carries `"allowScripts": { "lib-easy": "*" }`, allowing lib-easy's lifecycle
   scripts for every version
 - Build output is **ESM only**, with `.d.ts` type declarations. No CJS output, no bundling.

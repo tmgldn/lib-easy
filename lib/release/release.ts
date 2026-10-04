@@ -1,5 +1,5 @@
 /**
- * The release flow behind `lib-easy pre-publish`: preconditions (main, clean,
+ * The release flow behind `lib-easy prePublish`: preconditions (main, clean,
  * remote configured, level with remote), package.json sanity checks,
  * `npm audit`, semantic-release style version inference from the npm registry
  * (with an ownership check when the name is already published) and
@@ -24,7 +24,13 @@ import {
   type ReleaseData,
   renderReleaseMarkdown,
 } from "./conventional.ts";
-import { NEW_VERSION, parseVersion, type Version, versionToString } from "./version.ts";
+import {
+  NEW_VERSION,
+  overridesComputed,
+  parseVersion,
+  type Version,
+  versionToString,
+} from "./version.ts";
 
 export interface PublishedVersion {
   /** The latest version on the registry, or null when never published. */
@@ -383,7 +389,13 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     return 1;
   }
   const data: ReleaseData = buildRelease(prev, commits);
-  const next = versionToString(data.next);
+  // A package.json version ahead of the computed one wins: the developer
+  // moves the channel by hand (5.4.3-alpha.1 -> 5.4.3-beta.0) or cuts the
+  // final (5.4.3-rc.2 -> 5.4.3) instead of taking the computed bump.
+  const declared = typeof pkg.version === "string" ? parseVersion(pkg.version) : null;
+  const next = versionToString(
+    declared !== null && overridesComputed(declared, data.next) ? declared : data.next,
+  );
 
   // Plan display and confirmation.
   log(`release: ${versionToString(prev)} => ${next}`);

@@ -12,7 +12,13 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
-import { entrypointExists, HOOK_NAMES, hasNoTs, hooksDir } from "./contract.ts";
+import {
+  DEFAULT_CHECK_BUILD,
+  entrypointExists,
+  HOOK_NAMES,
+  hasNoTs,
+  hooksDir,
+} from "./contract.ts";
 
 export interface PackageJsonLike {
   name?: string;
@@ -349,6 +355,13 @@ export async function configFindings(root: string): Promise<Finding[]> {
       checkBuildOk = false;
       checkBuildMessage =
         'checkBuild is still the "exit 1" tripwire; implement a project-specific check';
+    } else if (
+      checkBuild === DEFAULT_CHECK_BUILD &&
+      !existsSync(join(root, "lib", "index.test.ts"))
+    ) {
+      checkBuildOk = false;
+      checkBuildMessage =
+        "checkBuild is still the boilerplate default but lib/index.test.ts is gone; implement a project-specific check";
     } else {
       checkBuildMessage = `checkBuild runs "${checkBuild}"`;
     }

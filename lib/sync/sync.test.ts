@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { applyContract } from "./apply.ts";
-import { libEasyRange } from "./contract.ts";
+import { DEFAULT_CHECK_BUILD, libEasyRange } from "./contract.ts";
 import { configFindings, nodeSatisfiesRange, validateNpmName } from "./findings.ts";
 
 async function tempProject(): Promise<string> {
@@ -69,7 +69,7 @@ test("applyContract converges a fresh project and is idempotent", async () => {
       scripts?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
-    equal(pkg.scripts?.checkBuild, "exit 1");
+    equal(pkg.scripts?.checkBuild, DEFAULT_CHECK_BUILD);
     equal(pkg.devDependencies?.["lib-easy"], libEasyRange());
     equal(first.rangeChanged, true);
 
@@ -158,6 +158,23 @@ test("configFindings accepts an implemented checkBuild and a satisfied engines r
     const failures = await failureNames(root);
     equal(failures.includes("checkBuild"), false);
     equal(failures.includes("engines.node"), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("configFindings flags the boilerplate checkBuild default once its test is gone", async () => {
+  const root = await tempProject();
+  try {
+    await writeManifest(root, {
+      name: "example-lib",
+      scripts: { checkBuild: DEFAULT_CHECK_BUILD },
+    });
+    equal((await failureNames(root)).includes("checkBuild"), true);
+
+    await mkdir(join(root, "lib"), { recursive: true });
+    await writeFile(join(root, "lib", "index.test.ts"), "export {};\n");
+    equal((await failureNames(root)).includes("checkBuild"), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
