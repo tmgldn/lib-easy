@@ -5,13 +5,9 @@ import { errorMessage, printErrLine, printLine } from "../util/out.ts";
 import { libEasyVersion } from "../util/self.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
 import { runCommand as build } from "./build.ts";
-import { runCommand as check } from "./check.ts";
 import { runCommand as coverage } from "./coverage.ts";
 import { runCommand as dev } from "./dev.ts";
-import { runCommand as doctor } from "./doctor.ts";
-import { runCommand as init } from "./init.ts";
 import { runCommand as prePublish } from "./pre-publish.ts";
-import { runCommand as upgrade } from "./upgrade.ts";
 
 type CommandFn = (streams: Streams, argv: string[]) => number | Promise<number>;
 
@@ -23,10 +19,6 @@ function help(streams: Streams): number {
 }
 
 const commands: Record<string, CommandFn> = {
-  init,
-  check,
-  doctor,
-  upgrade,
   build,
   dev,
   coverage,
@@ -40,10 +32,6 @@ const commands: Record<string, CommandFn> = {
 const usage = `usage: lib-easy <command>
 
 commands:
-  init        initialise a lib project in the current directory
-  check       run every check (this is the CI)
-  doctor      sanity-check the toolchain state
-  upgrade     upgrade lib-easy and run pending migrations
   build       build ESM + .d.ts output and CLI bins
   dev         run tests in watch mode
   coverage    run the tests with coverage

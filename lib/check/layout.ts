@@ -2,9 +2,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFiles } from "./parse.ts";
 
-// Never entered by the walk: dependencies, tool output, and lib-easy's own
-// template tree, whose files scaffold other projects instead of this one.
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "templates"]);
+// Never entered by the walk: dependencies and tool output.
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage"]);
 const cliEntryFile = /^cli\/[^/]+\.ts$/;
 
 interface Walked {

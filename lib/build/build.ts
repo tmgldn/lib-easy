@@ -77,7 +77,7 @@ async function entrypointsExportingRun(
 export async function buildProject(root: string): Promise<BuildResult> {
   const buildConfig = join(root, "tsconfig.json");
   if (!existsSync(buildConfig)) {
-    throw new Error("tsconfig.json not found; run `npx lib-easy init` first");
+    throw new Error("tsconfig.json not found");
   }
   const compile = capture(
     tscBin(),

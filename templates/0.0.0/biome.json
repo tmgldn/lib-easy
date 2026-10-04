@@ -1,7 +1,0 @@
-{
-  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "extends": ["lib-easy/biome.json"],
-  "files": {
-    "includes": ["cli/**", "lib/**", "types/**", "*.json"]
-  }
-}
