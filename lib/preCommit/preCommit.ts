@@ -1,6 +1,6 @@
 /**
- * `lib-easy precommit`: runs configured commands against staged files,
- * absorbing lint-time. The config lives in package.json as a `"precommit"`
+ * `lib-easy preCommit`: runs configured commands against staged files,
+ * absorbing lint-time. The config lives in package.json as a `"preCommit"`
  * array of `[glob, ...commands]` entries; matching files are passed to each
  * command, and fixed files are re-staged with `git add`.
  */
@@ -38,16 +38,16 @@ function chunkPaths(command: string, paths: string[]): string[][] {
 
 function parseInstructions(config: unknown): { instructions?: Instruction[]; error?: string } {
   if (!Array.isArray(config)) {
-    return { error: 'the "precommit" config must be an array of [glob, ...commands] entries' };
+    return { error: 'the "preCommit" config must be an array of [glob, ...commands] entries' };
   }
   const instructions: Instruction[] = [];
   for (const entry of config) {
     if (!Array.isArray(entry) || entry.some((item) => typeof item !== "string")) {
-      return { error: 'each "precommit" entry must be an array of strings' };
+      return { error: 'each "preCommit" entry must be an array of strings' };
     }
     const strings = entry as string[];
     if (strings.length < 2) {
-      return { error: `a "precommit" entry needs a glob and at least one command` };
+      return { error: `a "preCommit" entry needs a glob and at least one command` };
     }
     const [glob, ...commands] = strings;
     instructions.push([glob ?? "", ...commands] as Instruction);
@@ -62,8 +62,8 @@ export async function runPreCommit(
 ): Promise<number> {
   let config: unknown;
   try {
-    const packageJson = await readJson<{ precommit?: unknown }>(join(root, "package.json"));
-    config = packageJson.precommit;
+    const packageJson = await readJson<{ preCommit?: unknown }>(join(root, "package.json"));
+    config = packageJson.preCommit;
   } catch (readError) {
     printErrLine(
       `preCommit: could not read package.json: ${
@@ -74,7 +74,7 @@ export async function runPreCommit(
     return 1;
   }
   if (config === undefined) {
-    printLine('preCommit: no "precommit" config, nothing to do', streams);
+    printLine('preCommit: no "preCommit" config, nothing to do', streams);
     return 0;
   }
   const { instructions, error } = parseInstructions(config);
