@@ -8,6 +8,7 @@ import { runCommand as build } from "./build.ts";
 import { runCommand as coverage } from "./coverage.ts";
 import { runCommand as dev } from "./dev.ts";
 import { runCommand as prePublish } from "./pre-publish.ts";
+import { runCommand as sync } from "./sync.ts";
 
 type CommandFn = (streams: Streams, argv: string[]) => number | Promise<number>;
 
@@ -22,6 +23,7 @@ const commands: Record<string, CommandFn> = {
   build,
   dev,
   coverage,
+  sync,
   "pre-publish": prePublish,
   // Hidden commands
   preCommit: (streams) => runPrecommit(process.cwd(), streams),
@@ -35,7 +37,10 @@ commands:
   build       build ESM + .d.ts output and CLI bins
   dev         run tests in watch mode
   coverage    run the tests with coverage
-  pre-publish run the release flow up to, but not including, npm publish`;
+  sync        converge the project onto the lib-easy contract, then run the checks
+  pre-publish run the release flow up to, but not including, npm publish
+
+  sync --check is the report-only mode: the drift and the same checks, never writing`;
 
 function dispatch(argv: string[], streams: Streams): number | Promise<number> {
   const [name, ...rest] = argv;

@@ -10,9 +10,10 @@
 
 import { lookup } from "node:dns/promises";
 import { existsSync, readFileSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeChangelogSection } from "../changelog/changelog.ts";
+import { configFindings, type PackageJsonLike } from "../sync/findings.ts";
 import { ask } from "../util/ask.ts";
 import { readJson, writeJson } from "../util/json.ts";
 import { capture, runAttached } from "../util/spawn.ts";
@@ -23,7 +24,6 @@ import {
   type ReleaseData,
   renderReleaseMarkdown,
 } from "./conventional.ts";
-import { type PackageJsonLike, sanityCheckPackageJson } from "./sanity.ts";
 import { NEW_VERSION, parseVersion, type Version, versionToString } from "./version.ts";
 
 export interface PublishedVersion {
@@ -322,14 +322,11 @@ export async function runRelease(root: string, options: ReleaseOptions): Promise
     return 1;
   }
 
-  // package.json sanity checks.
-  const readme = existsSync(join(root, "README.md"))
-    ? await readFile(join(root, "README.md"), "utf8")
-    : null;
-  const { errors } = sanityCheckPackageJson(pkg, readme);
-  if (errors.length > 0) {
-    for (const error of errors) {
-      log(`release: ${error}`);
+  // Config findings, the same checks lib-easy sync reports.
+  const failures = (await configFindings(root)).filter((finding) => !finding.ok);
+  if (failures.length > 0) {
+    for (const finding of failures) {
+      log(`release: ${finding.name}: ${finding.message}`);
     }
     return 1;
   }

@@ -18,8 +18,39 @@ used as-is. Everything else must be achievable with Node built-ins (`node:fs/pro
 I want many lightweight checks, without external npm libraries.
 
 There is **no external CI**. All checks must run locally and are wired through git and npm hooks,
-and publish checks run inside the pre-publish flow. There is only the minimum configuration
+and publish checks run inside the pre-publish flow. `lib-easy sync --check` is the aggregate
+command: the same report without writing. There is only the minimum configuration
 possible, with defaults inferred from the environment or provided through extra keys in package.json.
+
+## Sync: converge, don't migrate
+
+`lib-easy sync` converges a project onto the contract the running lib-easy computes itself:
+read contract → diff → apply safe fixes → run the checks → report. It is idempotent by
+construction — a second run is a no-op. There is no version ledger, no `canApply`, no migrations
+and no templates directory. There is no `init` either: sync on an empty directory is the bootstrap.
+The old `init`, `doctor`, `upgrade` and `check` commands are gone (git history has them).
+
+- `lib-easy sync` — apply + verify + report; exit 1 on findings or failed checks
+- `lib-easy sync --check` — report only, never writes; this is the CI
+
+What sync may write depends on the tier of each contract entry:
+
+- lib-easy-owned (git hooks, `core.hooksPath`): overwritten silently
+- seeded, user-owned (package.json scripts, `allowScripts`, `engines`, the
+  devDependencies.lib-easy range): created if missing, never overwritten
+- advisory (tsconfig.json, biome.json, .gitignore): created if missing, drift reported otherwise
+
+Boilerplate (the hello-world `lib/` and `cli/` seeds) is guarded by structural predicates, not
+markers: a slot is seeded only while it has no .ts files at all, so a user-owned slot is never
+re-added. A restructured project with no entrypoint is a FAIL finding, not a regeneration.
+Absent README/LICENCE is likewise a finding — prose the user removed stays removed. Sync never
+runs npm install; it updates the dependency range and tells the user to install.
+
+Config checks (package.json shape, README, engines vs the running node, the checkBuild
+tripwire, npm name validity, configs extending the shared bases) live in one place,
+`lib/sync/findings.ts`, reported by sync and refused on by pre-publish. The moment-in-time
+state checks (clean tree, branch, upstream, npm login) stay in the release flow. The check
+registry lives in `lib/check/` and is shared by `sync --check`, the pre-push hook and pre-publish.
 
 ## Repository layout
 
@@ -38,6 +69,7 @@ The layout structure is fixed.
 - Repo has scripts:
   - `"dev": "lib-easy dev"` (runs `node --test --watch`)
   - `"coverage": "lib-easy coverage"` (runs `node --test --experimental-test-coverage`)
+  - `"test": "node --test \"lib/**/*.test.ts\""`
   - `"build": "lib-easy build"`
   - `"checkBuild": "exit 1"` — deliberate tripwire, forcing each lib to implement its own
     project-specific checkBuild
