@@ -28,7 +28,7 @@ import {
 } from "./contract.ts";
 import { applyManifest } from "./manifest.ts";
 
-export type ApplyAction = "created" | "updated" | "kept";
+type ApplyAction = "created" | "updated" | "kept";
 
 export interface EntryOutcome {
   action: ApplyAction;

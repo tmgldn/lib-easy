@@ -26,7 +26,7 @@ function authorString(author: PackageJsonLike["author"]): string {
 }
 
 /** The license banner comment pub-time injects into built entrypoints. */
-export function bannerComment(pkg: PackageJsonLike): string {
+function bannerComment(pkg: PackageJsonLike): string {
   const parts = [
     pkg.name ?? "",
     authorString(pkg.author),

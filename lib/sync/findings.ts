@@ -35,18 +35,18 @@ export interface PackageJsonLike {
   bin?: Record<string, string>;
 }
 
-export interface SanityResult {
+interface SanityResult {
   errors: string[];
 }
 
 /** A README must have at least this many characters to count as real. */
-export const MIN_README_LENGTH = 800;
+const MIN_README_LENGTH = 800;
 
 /** The minimum number of keywords for discoverability. */
-export const MIN_KEYWORDS = 7;
+const MIN_KEYWORDS = 7;
 
 /** A description must have at least this many characters to count as real. */
-export const MIN_DESCRIPTION_LENGTH = 10;
+const MIN_DESCRIPTION_LENGTH = 10;
 
 function fieldErrors(pkg: PackageJsonLike, readme: string | null): string[] {
   const errors: string[] = [];
@@ -94,7 +94,7 @@ function scriptErrors(pkg: PackageJsonLike): string[] {
   return errors;
 }
 
-export function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | null): SanityResult {
+function sanityCheckPackageJson(pkg: PackageJsonLike, readme: string | null): SanityResult {
   return { errors: [...fieldErrors(pkg, readme), ...scriptErrors(pkg)] };
 }
 

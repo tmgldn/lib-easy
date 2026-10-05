@@ -1,7 +1,7 @@
 import { formatSyntaxKind, isExportDeclaration, type Statement } from "typescript/unstable/ast";
 import { withSourceFiles } from "../util/tsc.ts";
 
-export interface ParsedStatement {
+interface ParsedStatement {
   /** Syntax kind name, e.g. "ExportDeclaration" or "VariableStatement". */
   kindName: string;
   /** True for `export ... from "..."` statements. */

@@ -9,7 +9,7 @@ import { globToRegex } from "./glob.ts";
 
 export type Instruction = [glob: string, ...commands: string[]];
 
-export interface PipelineEntry {
+interface PipelineEntry {
   filePath: string;
   /** Indexes into the pipeline's commands this file participates in. */
   steps: Set<number>;
@@ -21,7 +21,7 @@ export interface Pipeline {
 }
 
 /** Globs are relative to the project root and match in any subdirectory. */
-export function normalizeGlob(glob: string): string {
+function normalizeGlob(glob: string): string {
   if (glob.startsWith("/")) {
     return glob.slice(1);
   }

@@ -17,7 +17,7 @@ import {
   versionToString,
 } from "./version.ts";
 
-export type CommitSemver = "major" | "minor" | "patch" | "unknown";
+type CommitSemver = "major" | "minor" | "patch" | "unknown";
 
 const VERSION_TAG_PREFIX = /^v/;
 
@@ -42,7 +42,7 @@ export interface ReleaseData {
 }
 
 /** The highest `v#.#.#` tag reachable in the repo, or null when there is none. */
-export function latestVersionTag(tags: string[]): Version | null {
+function latestVersionTag(tags: string[]): Version | null {
   let latest: Version | null = null;
   for (const tag of tags) {
     const version = parseVersion(tag.trim().replace(VERSION_TAG_PREFIX, ""));

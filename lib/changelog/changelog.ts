@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { type ParsedCommit, parseCommitMessage } from "../commit/commit.ts";
 import { commitsSinceLastTag } from "../release/conventional.ts";
 
-export interface ChangelogEntry {
+interface ChangelogEntry {
   commit: ParsedCommit;
   breakingReason: string | null;
 }
 
-export interface ChangelogInput {
+interface ChangelogInput {
   /** The tag the entries come after, or null when there is no tag yet. */
   tag: string | null;
   entries: ChangelogEntry[];
@@ -33,7 +33,7 @@ function entryOf(message: string): ChangelogEntry | null {
 }
 
 /** Collects conventional commits since the last `v#.#.#` tag. */
-export function collectCommitsSinceTag(root: string): ChangelogInput {
+function collectCommitsSinceTag(root: string): ChangelogInput {
   const { tag, commits } = commitsSinceLastTag(root);
   const entries = commits
     .map(({ message }) => entryOf(message))
@@ -49,7 +49,7 @@ function scoped(commit: ParsedCommit): string {
 }
 
 /** Renders the unreleased section body from conventional commits. */
-export function renderChangelog(input: ChangelogInput): string {
+function renderChangelog(input: ChangelogInput): string {
   const features: string[] = [];
   const fixes: string[] = [];
   const breaking: string[] = [];
@@ -78,12 +78,12 @@ export function renderChangelog(input: ChangelogInput): string {
   return sections.join("\n\n");
 }
 
-export const UNRELEASED_HEADING = "## Unreleased";
+const UNRELEASED_HEADING = "## Unreleased";
 
 const leadingBlankLines = /^\n+/;
 
 /** Composes the full CHANGELOG.md content, preserving older sections. */
-export function composeChangelog(
+function composeChangelog(
   existing: string | null,
   section: string,
   headingTitle: string = UNRELEASED_HEADING,

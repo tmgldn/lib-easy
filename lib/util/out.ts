@@ -14,7 +14,7 @@ export function errorMessage(error: unknown): string {
   return String(error);
 }
 
-export function print(text: string, streams: Streams): void {
+function print(text: string, streams: Streams): void {
   streams.stdout.write(text);
 }
 
@@ -22,7 +22,7 @@ export function printLine(text: string, streams: Streams): void {
   print(`${text}\n`, streams);
 }
 
-export function printErr(text: string, streams: Streams): void {
+function printErr(text: string, streams: Streams): void {
   streams.stderr.write(text);
 }
 

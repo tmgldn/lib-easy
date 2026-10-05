@@ -13,13 +13,13 @@ export interface Version {
   suffix?: string;
 }
 
-export const SEMVER_PATTERN =
+const SEMVER_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?$/;
 
 /** The version a never-published package starts from (pub-time's `0.0.0-new`). */
 export const NEW_VERSION: Version = { major: 0, minor: 0, patch: 0, suffix: "new" };
 
-export type PreReleaseChannel = "alpha" | "beta" | "rc";
+type PreReleaseChannel = "alpha" | "beta" | "rc";
 
 export interface PreRelease {
   channel: PreReleaseChannel;

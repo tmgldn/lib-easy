@@ -1,12 +1,12 @@
 import { API } from "typescript/unstable/sync";
 
 /** The compiler API project a file was opened into. */
-export type TscProject = NonNullable<
+type TscProject = NonNullable<
   ReturnType<ReturnType<API["updateSnapshot"]>["getDefaultProjectForFile"]>
 >;
 
 /** A source file as parsed by the TypeScript 7 compiler API. */
-export type TscSourceFile = NonNullable<ReturnType<TscProject["program"]["getSourceFile"]>>;
+type TscSourceFile = NonNullable<ReturnType<TscProject["program"]["getSourceFile"]>>;
 
 export interface TscSourceFiles {
   /** The project for the file, throwing when none could be opened for it. */

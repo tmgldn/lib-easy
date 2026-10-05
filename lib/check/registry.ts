@@ -4,7 +4,7 @@ import { biomeBin, tscBin } from "../util/bins.ts";
 import { capture, type SpawnOptions, tail } from "../util/spawn.ts";
 import { checkLayout } from "./layout.ts";
 
-export interface CheckContext {
+interface CheckContext {
   /** Absolute path of the project root being checked. */
   root: string;
 }

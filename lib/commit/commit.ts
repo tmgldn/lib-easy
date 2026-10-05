@@ -13,7 +13,7 @@
  * inside a body paragraph stays body text.
  */
 
-export interface CommitFooter {
+interface CommitFooter {
   token: string;
   value: string;
 }
@@ -34,7 +34,7 @@ export interface CommitProblem {
   colEnd: number;
 }
 
-export const VALID_COMMIT_TYPES = [
+const VALID_COMMIT_TYPES = [
   "build",
   "chore",
   "ci",
@@ -274,7 +274,7 @@ export function parseCommitMessage(message: string): {
 }
 
 /** Human-readable description of why a commit message is invalid, or null when valid. */
-export function commitMessageProblem(message: string): string | null {
+function commitMessageProblem(message: string): string | null {
   const { problems } = parseCommitMessage(message);
   return problems[0]?.message ?? null;
 }
