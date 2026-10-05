@@ -9,7 +9,7 @@ import { type Dirent, existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { jsonText } from "../util/json.ts";
-import { libEasyVersion } from "../util/self.ts";
+import { version } from "../util/self.ts";
 import { capture } from "../util/spawn.ts";
 
 /** Git hooks lib-easy owns, wired through `core.hooksPath`. */
@@ -146,7 +146,7 @@ export const ENGINES_NODE = ">=20.1.0";
 
 /** The devDependency range that tracks the running lib-easy version. */
 export function libEasyRange(): string {
-  return `^${libEasyVersion()}`;
+  return `^${version()}`;
 }
 
 /** A boilerplate file sync seeds into a pristine slot. */
@@ -212,7 +212,7 @@ export function newPackageJson(name: string): string {
 }
 
 /** The name in package.json, or null when there is no readable manifest name. */
-export function manifestName(root: string): string | null {
+function manifestName(root: string): string | null {
   const manifestPath = join(root, "package.json");
   if (!existsSync(manifestPath)) {
     return null;

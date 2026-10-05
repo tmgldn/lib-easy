@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { biomeBin, tscBin } from "../util/bins.ts";
+import { errorMessage } from "../util/out.ts";
 import { capture, type SpawnOptions, tail } from "../util/spawn.ts";
-import { checkLayout } from "./layout.ts";
 
 interface CheckContext {
   /** Absolute path of the project root being checked. */
@@ -33,16 +33,6 @@ function runTool(label: string, run: ToolRun): void {
     throw new Error(`${label} failed:\n${tail(output, run.maxLines ?? DEFAULT_MAX_LINES)}`);
   }
 }
-
-const layoutCheck: Check = {
-  name: "layout",
-  run: async (ctx: CheckContext) => {
-    const problems = await checkLayout(ctx.root);
-    if (problems.length > 0) {
-      throw new Error(problems.join("\n"));
-    }
-  },
-};
 
 const typecheckCheck: Check = {
   name: "typecheck",
@@ -85,5 +75,39 @@ const testsCheck: Check = {
 };
 
 export function allChecks(): Check[] {
-  return [layoutCheck, typecheckCheck, lintCheck, testsCheck];
+  return [typecheckCheck, lintCheck, testsCheck];
+}
+
+/**
+ * The aggregate `lib-easy check`: runs every registered check, prints one
+ * PASS/FAIL line per check and returns a process exit code. This is the CI.
+ */
+export async function runChecks(root: string): Promise<number> {
+  const checks = await allChecks();
+  const ctx = { root };
+  const outcomes = await Promise.all(
+    checks.map(async (check) => {
+      try {
+        await check.run(ctx);
+        return { check, error: null };
+      } catch (error) {
+        return { check, error };
+      }
+    }),
+  );
+  let failed = false;
+  for (const { check, error } of outcomes) {
+    if (error === null) {
+      console.log(`PASS  ${check.name}`);
+    } else {
+      failed = true;
+      console.log(`FAIL  ${check.name}: ${errorMessage(error)}`);
+    }
+  }
+  if (failed) {
+    console.log("check: FAILED");
+    return 1;
+  }
+  console.log("check: ok");
+  return 0;
 }

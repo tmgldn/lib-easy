@@ -17,28 +17,12 @@ interface Manifest {
   bin?: unknown;
 }
 
-/** File mode with the executable bit set, for the bin targets. */
 const EXECUTABLE_MODE = 0o755;
-
-/** Name of the generated build config, in the project root so the paths inside the project tsconfig stay valid. */
-const BUILD_CONFIG = "tsconfig.lib-easy.build.json";
-
-/** The compilerOptions the build overrides the project tsconfig with. */
+const BUILD_CONFIG = "tsconfig.tmp.json";
 const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist", rootDir: "." };
 
-/** A dist .js file the manifest names, normalized to a project-relative path. */
-function distTarget(value: string): string | null {
-  const relative = value.startsWith("./") ? value.slice(2) : value;
-  return relative.startsWith("dist/") && relative.endsWith(".js") ? relative : null;
-}
-
-/** The source file a dist target compiles from: dist/src/index.js -> src/index.ts. */
-function sourceOf(target: string): string {
-  return `${target.slice("dist/".length, -".js".length)}.ts`;
-}
-
 /** Every string reachable in a manifest value: plain and conditional maps alike. */
-function collectStrings(value: unknown, into: Set<string>): void {
+function collectStrings(value: unknown, into: Set<string> = new Set()): Set<string> {
   if (typeof value === "string") {
     into.add(value);
   } else if (typeof value === "object" && value !== null) {
@@ -46,6 +30,7 @@ function collectStrings(value: unknown, into: Set<string>): void {
       collectStrings(child, into);
     }
   }
+  return into;
 }
 
 /**
@@ -53,28 +38,28 @@ function collectStrings(value: unknown, into: Set<string>): void {
  * project-relative dist path, or the problem with the target.
  */
 function resolveBin(root: string, target: string): { path: string | null; problem: string | null } {
-  const normalized = distTarget(target);
-  if (normalized === null) {
-    return {
-      path: null,
-      problem: `bin "${target}" must name a dist .js file compiled from a source file`,
-    };
+  const normalized = target.startsWith("./") ? target.slice(2) : target;
+  if (normalized.startsWith("dist/") && normalized.endsWith("js")) {
+    const source = `${normalized.slice("dist/".length, -"js".length)}ts`;
+    const sourcePath = join(root, source);
+    if (!existsSync(sourcePath)) {
+      return { path: null, problem: `bin "${target}" has no source equivalent ${source}` };
+    }
+    if (!readFileSync(sourcePath, "utf8").startsWith("#!")) {
+      return {
+        path: null,
+        problem: `${source} must start with a shebang to be the "${target}" bin`,
+      };
+    }
+    if (!existsSync(join(root, normalized))) {
+      return { path: null, problem: `${normalized} is missing from the build output` };
+    }
+    return { path: normalized, problem: null };
   }
-  const source = sourceOf(normalized);
-  const sourcePath = join(root, source);
-  if (!existsSync(sourcePath)) {
-    return { path: null, problem: `bin "${target}" has no source equivalent ${source}` };
-  }
-  if (!readFileSync(sourcePath, "utf8").startsWith("#!")) {
-    return {
-      path: null,
-      problem: `${source} must start with a shebang to be the "${target}" bin`,
-    };
-  }
-  if (!existsSync(join(root, normalized))) {
-    return { path: null, problem: `${normalized} is missing from the build output` };
-  }
-  return { path: normalized, problem: null };
+  return {
+    path: null,
+    problem: `bin "${target}" must name a dist js file compiled from a source file`,
+  };
 }
 
 /**
@@ -118,18 +103,24 @@ export async function buildProject(root: string): Promise<BuildResult> {
     await rm(generated, { force: true });
   }
 
-  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;
-  const exports = new Set<string>();
-  collectStrings(manifest.exports, exports);
-  const bin = new Set<string>();
-  collectStrings(manifest.bin, bin);
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<
+    string,
+    unknown
+  >;
+  const exports = collectStrings(manifest.exports);
+  const bin = collectStrings(manifest.bin);
 
   const problems: string[] = [];
   const bins: string[] = [];
   for (const target of exports) {
-    const normalized = distTarget(target);
-    if (normalized !== null && !existsSync(join(root, sourceOf(normalized)))) {
-      problems.push(`exports "${target}" has no source equivalent ${sourceOf(normalized)}`);
+    const normalized = target.startsWith("./") ? target.slice(2) : target;
+    const source = `${normalized.slice("dist/".length, -"js".length)}ts`;
+    if (
+      normalized.startsWith("dist/") &&
+      normalized.endsWith("js") &&
+      !existsSync(join(root, source))
+    ) {
+      problems.push(`exports "${target}" has no source equivalent ${source}`);
     }
   }
   for (const target of bin) {

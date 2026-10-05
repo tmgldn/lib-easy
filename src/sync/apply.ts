@@ -43,33 +43,20 @@ export interface ApplyResult {
   rangeChanged: boolean;
 }
 
-export interface ApplyOptions {
-  /** Report the drift without writing anything. */
-  dryRun?: boolean;
-  /**
-   * The lib-easy package itself: it develops from source, so it carries none
-   * of the consumer wiring (no seeded manifest keys, no generated hooks).
-   */
-  self?: boolean;
-}
-
 /** Writes lib-easy-owned content, only when it differs from what is on disk. */
 async function writeOwnedFile(
   path: string,
   content: string,
   target: string,
-  dryRun: boolean,
 ): Promise<EntryOutcome> {
   const existing = await readTextIfExists(path);
   if (existing === content) {
     return { action: "kept", target };
   }
-  if (!dryRun) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, content);
-    // biome-ignore lint/style/noMagicNumbers: adds executable bit
-    await chmod(path, 0o755);
-  }
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, content);
+  // biome-ignore lint/style/noMagicNumbers: adds executable bit
+  await chmod(path, 0o755);
   return {
     action: existing === null ? "created" : "updated",
     target,
@@ -82,15 +69,12 @@ async function createIfMissing(
   path: string,
   content: string,
   target: string,
-  dryRun: boolean,
 ): Promise<EntryOutcome> {
   if (existsSync(path)) {
     return { action: "kept", target };
   }
-  if (!dryRun) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, content);
-  }
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, content);
   return { action: "created", target, reason: "missing" };
 }
 
@@ -111,16 +95,13 @@ function ensureGitRepo(root: string): "created" | "kept" {
 }
 
 /** lib-easy-owned entries: the git repository and its generated hooks. */
-async function applyOwned(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
-  if (!dryRun && ensureGitRepo(root) === "created") {
+async function applyOwned(root: string, outcomes: EntryOutcome[]): Promise<void> {
+  if (ensureGitRepo(root) === "created") {
     outcomes.push({
       action: "created",
       target: "git repository on branch main",
       reason: "missing",
     });
-  }
-  if (dryRun && !inGitRepo(root)) {
-    return;
   }
   const dir = hooksDir(root);
   if (dir === null) {
@@ -128,25 +109,21 @@ async function applyOwned(root: string, outcomes: EntryOutcome[], dryRun: boolea
   }
   const hookOutcomes = await Promise.all(
     HOOK_NAMES.map((hook) =>
-      writeOwnedFile(join(root, dir, hook), hookLauncher(hook), `${dir}/${hook}`, dryRun),
+      writeOwnedFile(join(root, dir, hook), hookLauncher(hook), `${dir}/${hook}`),
     ),
   );
   outcomes.push(...hookOutcomes);
 }
 
 /** Advisory files, created only when missing, so user edits are never clobbered. */
-async function applyAdvisory(
-  root: string,
-  outcomes: EntryOutcome[],
-  dryRun: boolean,
-): Promise<void> {
+async function applyAdvisory(root: string, outcomes: EntryOutcome[]): Promise<void> {
   const advisory: SeedFile[] = [
     { path: "tsconfig.json", content: tsconfigJson() },
     { path: "biome.json", content: biomeJson() },
     { path: ".gitignore", content: gitignoreText() },
   ];
   const results = await Promise.all(
-    advisory.map((file) => createIfMissing(join(root, file.path), file.content, file.path, dryRun)),
+    advisory.map((file) => createIfMissing(join(root, file.path), file.content, file.path)),
   );
   outcomes.push(...results);
 }
@@ -155,40 +132,31 @@ async function applyAdvisory(
  * Seeds: boilerplate for pristine slots only, so a slot the user has taken
  * ownership of is never re-added, and a deleted hello world stays deleted.
  */
-async function applySeeds(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
+async function applySeeds(root: string, outcomes: EntryOutcome[]): Promise<void> {
   const seeds = (await hasNoTs(root, "src")) ? SRC_SEEDS : [];
   const results = await Promise.all(
-    seeds.map((seed) => createIfMissing(join(root, seed.path), seed.content, seed.path, dryRun)),
+    seeds.map((seed) => createIfMissing(join(root, seed.path), seed.content, seed.path)),
   );
   outcomes.push(...results);
 }
 
 /** Applies the contract to the project at root and reports every entry. */
-export async function applyContract(
-  root: string,
-  options: ApplyOptions = {},
-): Promise<ApplyResult> {
-  const dryRun = options.dryRun ?? false;
-  const self = options.self ?? false;
+export async function applyContract(root: string): Promise<ApplyResult> {
   const outcomes: EntryOutcome[] = [];
   let rangeChanged = false;
 
   // lib-easy-owned: the git repository and its generated hooks.
-  if (!self) {
-    await applyOwned(root, outcomes, dryRun);
-  }
+  await applyOwned(root, outcomes);
 
   // Advisory: created only when missing, so user edits are never clobbered.
-  await applyAdvisory(root, outcomes, dryRun);
+  await applyAdvisory(root, outcomes);
 
   // Seeds: boilerplate for pristine slots only, so a slot the user has taken
   // ownership of is never re-added, and a deleted hello world stays deleted.
-  await applySeeds(root, outcomes, dryRun);
+  await applySeeds(root, outcomes);
 
   // Seeded, user-owned: package.json keys, plus the dependency range sync keeps current.
-  if (!self) {
-    rangeChanged = await applyManifest(root, outcomes, dryRun);
-  }
+  rangeChanged = await applyManifest(root, outcomes);
 
   return { outcomes, rangeChanged };
 }

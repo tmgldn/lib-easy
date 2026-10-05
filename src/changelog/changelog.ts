@@ -61,19 +61,19 @@ function renderChangelog(input: ChangelogInput): string {
     if (commit.type === "fix") {
       fixes.push(`- ${line}`);
     }
-    if (commit.breaking && breakingReason !== null) {
-      breaking.push(`- ${line}: ${breakingReason}`);
+    if (commit.breaking) {
+      breaking.push(`- ${line}${breakingReason ? `: ${breakingReason}` : ""}`);
     }
   }
   const sections: string[] = [];
+  if (breaking.length > 0) {
+    sections.push(`### Breaking Changes\n\n${breaking.join("\n")}`);
+  }
   if (features.length > 0) {
     sections.push(`### Features\n\n${features.join("\n")}`);
   }
   if (fixes.length > 0) {
     sections.push(`### Bug Fixes\n\n${fixes.join("\n")}`);
-  }
-  if (breaking.length > 0) {
-    sections.push(`### Breaking Changes\n\n${breaking.join("\n")}`);
   }
   return sections.join("\n\n");
 }

@@ -15,45 +15,15 @@ ESLint, no Prettier, no Babel, no bundler, no Jest ecosystem. TypeScript 7 is av
 used as-is. Everything else must be achievable with Node built-ins (`node:fs/promises`,
 `node:child_process`, `node:path/posix`, `node:module`, etc.).
 
-I want many lightweight checks, without external npm libraries.
-
 There is **no external CI**. All checks must run locally and are wired through git and npm hooks,
-and publish checks run inside the prePublish flow. `lib-easy sync --check` is the aggregate
-command: the same report without writing. There is only the minimum configuration
+and publish checks run inside the prePublish flow. There is only the minimum configuration
 possible, with defaults inferred from the environment or provided through extra keys in package.json.
 
 ## Sync: converge, don't migrate
 
 `lib-easy sync` converges a project onto the contract the running lib-easy computes itself:
 read contract → diff → apply safe fixes → run the checks → report. It is idempotent by
-construction — a second run is a no-op. There is no version ledger, no `canApply`, no migrations
-and no templates directory. There is no `init` either: sync on an empty directory is the bootstrap.
-The old `init`, `doctor`, `upgrade` and `check` commands are gone (git history has them).
-
-- `lib-easy sync` — apply + verify + report; exit 1 on findings or failed checks
-- `lib-easy sync --check` — report only, never writes; this is the CI
-
-What sync may write depends on the tier of each contract entry:
-
-- lib-easy-owned (git hooks, `core.hooksPath`): overwritten silently
-- seeded, user-owned (package.json scripts, `allowScripts`, `engines`, the
-  devDependencies.lib-easy range): created if missing, never overwritten
-- advisory (tsconfig.json, biome.json, .gitignore): created if missing, drift reported otherwise
-
-Boilerplate (the hello-world `src/` and `cli/` seeds) is guarded by structural predicates, not
-markers: a slot is seeded only while it has no .ts files at all, so a user-owned slot is never
-re-added. A restructured project with no entrypoint is a FAIL finding, not a regeneration.
-Absent README/LICENCE is likewise a finding — prose the user removed stays removed. Sync
-bootstraps before anything else — `git init` when there is no repository, `npm install` when
-node_modules is missing (including right after seeding a fresh manifest) — and otherwise only
-updates the dependency range and tells the user to install. `sync --check` never writes, so it
-skips the bootstrap.
-
-Config checks (package.json shape, README, engines vs the running node, the checkBuild
-default, npm name validity, configs extending the shared bases) live in one place,
-`src/sync/findings.ts`, reported by sync and refused on by prePublish. The moment-in-time
-state checks (clean tree, branch, upstream, npm login) stay in the release flow. The check
-registry lives in `src/check/` and is shared by `sync --check`, the pre-push hook and prePublish.
+construction — a second run is a no-op.
 
 ## Repository layout
 
@@ -87,7 +57,7 @@ The layout structure is fixed.
   scripts for every version
 - Build output is **ESM only**, with `.d.ts` type declarations. No CJS output, no bundling.
 
-lib-easy does **not** run itself. Nothing in this repository uses lib-easy code to build or
+lib-easy does **not** use itself. Nothing in this repository uses lib-easy code to build or
 maintain the repository: the build is plain `tsc -p tsconfig.build.json`, the `lib-easy` bin is
 a checked-in static shim (`bin/lib-easy.js`, not generated), and the release flow's version
 bump, changelog, commit, tag and push are done manually by the maintainer.

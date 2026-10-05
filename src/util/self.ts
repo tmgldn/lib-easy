@@ -2,15 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Absolute path of the running lib-easy package root. */
-function libEasyRoot(): string {
+export function version(): string {
+  let libEasyRoot: string;
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const manifest = join(dir, "package.json");
     if (existsSync(manifest)) {
       const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string };
       if (parsed.name === "lib-easy") {
-        return dir;
+        libEasyRoot = dir;
+        break;
       }
     }
     const parent = dirname(dir);
@@ -19,10 +20,7 @@ function libEasyRoot(): string {
     }
     dir = parent;
   }
-}
 
-/** Version of the running lib-easy package itself. */
-export function libEasyVersion(): string {
-  const manifest = readFileSync(join(libEasyRoot(), "package.json"), "utf8");
+  const manifest = readFileSync(join(libEasyRoot, "package.json"), "utf8");
   return (JSON.parse(manifest) as { version?: string }).version ?? "0.0.0";
 }

@@ -182,47 +182,41 @@ function manifestFindings(root: string, pkg: PackageJsonLike, readme: string | n
 }
 
 /** The finding for the biome config extending the shared lib-easy base. */
-function biomeFinding(biome: JsonFile, self: boolean): Finding {
+function biomeFinding(biome: JsonFile): Finding {
   const ok =
     biome.state === "value" &&
     extendsInclude((biome.value as { extends?: unknown }).extends, "lib-easy/biome.json");
   return {
     name: "biome extends",
-    ok: self || ok,
-    message: self
-      ? selfMessage("biome.json")
-      : configMessage("biome.json", "lib-easy/biome.json", biome, ok),
+    ok,
+    message: configMessage("biome.json", "lib-easy/biome.json", biome, ok),
   };
 }
 
 /** The finding for the tsconfig extending the shared lib-easy base. */
-function tsconfigFinding(tsconfig: JsonFile, self: boolean): Finding {
+function tsconfigFinding(tsconfig: JsonFile): Finding {
   const ok =
     tsconfig.state === "value" &&
     (tsconfig.value as { extends?: unknown }).extends === "lib-easy/tsconfig.json";
   return {
     name: "tsconfig extends",
-    ok: self || ok,
-    message: self
-      ? selfMessage("tsconfig.json")
-      : configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsconfig, ok),
+    ok,
+    message: configMessage("tsconfig.json", "lib-easy/tsconfig.json", tsconfig, ok),
   };
 }
 
 /** The licence finding: a LICENCE file, except for lib-easy itself. */
-function licenceFinding(root: string, self: boolean): Finding {
+function licenceFinding(root: string): Finding {
   const licence = existsSync(join(root, "LICENCE")) || existsSync(join(root, "LICENSE"));
   let message = "LICENCE file present";
-  if (self) {
-    message = "this is the lib-easy package itself; its licence lives in package.json";
-  } else if (!licence) {
+  if (!licence) {
     message = "project should contain a LICENCE file";
   }
-  return { name: "licence", ok: self || licence, message };
+  return { name: "licence", ok: licence, message };
 }
 
 /** The git hooks finding: every lib-easy hook installed in the hooks directory. */
-function hooksFinding(root: string, self: boolean): Finding {
+function hooksFinding(root: string): Finding {
   const dir = hooksDir(root);
   if (dir === null) {
     return {
@@ -233,12 +227,10 @@ function hooksFinding(root: string, self: boolean): Finding {
   }
   const installed = HOOK_NAMES.every((name) => existsSync(join(root, dir, name)));
   let message = "git hooks are installed";
-  if (self) {
-    message = "this is the lib-easy package itself; it develops from source without hooks";
-  } else if (!installed) {
+  if (!installed) {
     message = "git hooks are not installed";
   }
-  return { name: "git hooks", ok: installed || self, message };
+  return { name: "git hooks", ok: installed, message };
 }
 
 /**
@@ -273,7 +265,6 @@ export async function configFindings(root: string): Promise<Finding[]> {
   const findings: Finding[] = [];
   const manifest = await readJsonFile(join(root, "package.json"));
   const pkg = manifest.state === "value" ? (manifest.value as PackageJsonLike) : null;
-  const self = pkg?.name === "lib-easy";
   const readme = await readTextIfExists(join(root, "README.md"));
 
   if (manifest.state === "missing") {
@@ -284,10 +275,10 @@ export async function configFindings(root: string): Promise<Finding[]> {
     findings.push(...manifestFindings(root, pkg, readme));
   }
 
-  findings.push(biomeFinding(await readJsonFile(join(root, "biome.json")), self));
-  findings.push(tsconfigFinding(await readJsonFile(join(root, "tsconfig.json")), self));
-  findings.push(licenceFinding(root, self));
-  findings.push(hooksFinding(root, self));
+  findings.push(biomeFinding(await readJsonFile(join(root, "biome.json"))));
+  findings.push(tsconfigFinding(await readJsonFile(join(root, "tsconfig.json"))));
+  findings.push(licenceFinding(root));
+  findings.push(hooksFinding(root));
   findings.push(...(await entrypointFinding(root)));
 
   return findings;

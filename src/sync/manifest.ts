@@ -97,7 +97,6 @@ function seedEngines(pkg: Record<string, unknown>, outcomes: EntryOutcome[]): bo
 function updateLibEasyRange(
   pkg: Record<string, unknown>,
   outcomes: EntryOutcome[],
-  dryRun: boolean,
 ): { changed: boolean; rangeChanged: boolean } {
   const devDependencies = manifestGroup(pkg, "devDependencies");
   if (devDependencies === null) {
@@ -124,21 +123,13 @@ function updateLibEasyRange(
     target: "package.json devDependencies.lib-easy",
     reason: current === undefined ? "missing" : `should be "${range}"`,
   });
-  return { changed, rangeChanged: !dryRun };
+  return { changed, rangeChanged: true };
 }
 
 /** Seeds the manifest keys lib-easy owns, never overwriting user definitions. */
-export async function applyManifest(
-  root: string,
-  outcomes: EntryOutcome[],
-  dryRun: boolean,
-): Promise<boolean> {
+export async function applyManifest(root: string, outcomes: EntryOutcome[]): Promise<boolean> {
   const manifestPath = join(root, "package.json");
   const missing = !existsSync(manifestPath);
-  if (missing && dryRun) {
-    outcomes.push({ action: "created", target: "package.json", reason: "missing" });
-    return false;
-  }
   let pkg: Record<string, unknown>;
   if (missing) {
     pkg = JSON.parse(newPackageJson(packageName(root))) as Record<string, unknown>;
@@ -157,8 +148,8 @@ export async function applyManifest(
     changed = seedGroup(pkg, key, values, outcomes) || changed;
   }
   changed = seedEngines(pkg, outcomes) || changed;
-  const range = updateLibEasyRange(pkg, outcomes, dryRun);
-  if ((changed || range.changed) && !dryRun) {
+  const range = updateLibEasyRange(pkg, outcomes);
+  if (changed || range.changed) {
     await writeJson(manifestPath, pkg);
   }
   return range.rangeChanged;
