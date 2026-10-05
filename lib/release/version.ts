@@ -21,7 +21,7 @@ export const NEW_VERSION: Version = { major: 0, minor: 0, patch: 0, suffix: "new
 
 type PreReleaseChannel = "alpha" | "beta" | "rc";
 
-export interface PreRelease {
+interface PreRelease {
   channel: PreReleaseChannel;
   number: number;
 }
@@ -35,7 +35,7 @@ const FINAL_CHANNEL = 99_999;
 const PRERELEASE_PATTERN = /^(alpha|beta|rc)\.(\d+)$/;
 
 /** The `-alpha.#`, `-beta.#` or `-rc.#` suffix of a version, when it carries one. */
-export function preReleaseOf(version: Version): PreRelease | null {
+function preReleaseOf(version: Version): PreRelease | null {
   if (version.suffix === undefined) {
     return null;
   }
@@ -71,7 +71,7 @@ export function versionToString(version: Version): string {
  * `5.4.3-alpha.9` < `5.4.3-beta.0` < `5.4.3-rc.0` < `5.4.3`. A suffix outside
  * the preRelease scheme sorts below the alpha channel.
  */
-export function compareVersions(first: Version, second: Version): number {
+function compareVersions(first: Version, second: Version): number {
   if (first.major !== second.major) {
     return Math.sign(first.major - second.major);
   }
