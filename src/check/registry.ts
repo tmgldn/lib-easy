@@ -78,7 +78,7 @@ const testsCheck: Check = {
   run: (ctx: CheckContext) =>
     runTool("tests", {
       command: process.execPath,
-      args: ["--test", "lib/**/*.test.ts"],
+      args: ["--test", "src/**/*.test.ts"],
       options: { cwd: ctx.root },
       maxLines: 40,
     }),

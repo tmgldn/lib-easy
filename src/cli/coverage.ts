@@ -6,7 +6,7 @@ export async function runCommand(): Promise<number> {
   const code = await runAttached(process.execPath, [
     "--test",
     "--experimental-test-coverage",
-    "lib/**/*.test.ts",
+    "src/**/*.test.ts",
   ]);
   return code ?? 0;
 }

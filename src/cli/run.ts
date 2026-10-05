@@ -63,7 +63,7 @@ export function run(argv: string[]): Promise<number> {
   return Promise.resolve(dispatch(argv));
 }
 
-// Development entrypoint: `node lib/cli/run.ts <command>` runs without a built bin.
+// Development entrypoint: `node src/cli/run.ts <command>` runs without a built bin.
 if (import.meta.main === true) {
   run(process.argv.slice(2)).then(
     (code) => {

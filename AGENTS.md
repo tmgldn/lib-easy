@@ -40,7 +40,7 @@ What sync may write depends on the tier of each contract entry:
   devDependencies.lib-easy range): created if missing, never overwritten
 - advisory (tsconfig.json, biome.json, .gitignore): created if missing, drift reported otherwise
 
-Boilerplate (the hello-world `lib/` and `cli/` seeds) is guarded by structural predicates, not
+Boilerplate (the hello-world `src/` and `cli/` seeds) is guarded by structural predicates, not
 markers: a slot is seeded only while it has no .ts files at all, so a user-owned slot is never
 re-added. A restructured project with no entrypoint is a FAIL finding, not a regeneration.
 Absent README/LICENCE is likewise a finding — prose the user removed stays removed. Sync
@@ -51,9 +51,9 @@ skips the bootstrap.
 
 Config checks (package.json shape, README, engines vs the running node, the checkBuild
 default, npm name validity, configs extending the shared bases) live in one place,
-`lib/sync/findings.ts`, reported by sync and refused on by prePublish. The moment-in-time
+`src/sync/findings.ts`, reported by sync and refused on by prePublish. The moment-in-time
 state checks (clean tree, branch, upstream, npm login) stay in the release flow. The check
-registry lives in `lib/check/` and is shared by `sync --check`, the pre-push hook and prePublish.
+registry lives in `src/check/` and is shared by `sync --check`, the pre-push hook and prePublish.
 
 ## Repository layout
 
@@ -62,24 +62,24 @@ The layout structure is fixed.
 - `cli` contains optional cli entrypoints. `cli/index.ts` is the same as the npm name. x.ts creates an
   x binary. These entrypoint files contain only `export from` statements. A cli folder is not
   necessary for a lib: the same source file can be both the cli and the api entrypoint, the pattern
-  of `lib/cli/run.ts` in this repository — export `run` for the api, start the file with the
+  of `src/cli/run.ts` in this repository — export `run` for the api, start the file with the
   shebang, and guard a direct-run block with `import.meta.main`.
 - package.json `exports` and `bin` are the source of truth for entrypoints, not the filesystem.
-  Every dist file they name is checked against its source equivalent in `lib` (or `cli`); a `bin`
+  Every dist file they name is checked against its source equivalent in `src` (or `cli`); a `bin`
   target's source must start with the `#!/usr/bin/env node` shebang, and the build sets the compiled
   file to 0o755. No bin files are generated and there is no `dist/bin`: the compiled entrypoint
   is the bin.
-- `lib` contains all the actual logic of the library. `lib/index.ts` is direct, any other file `lib/x.ts` is `npm-lib-name/x`, lib/(subdirs) contain the business logic.
-- At least one entrypoint is needed between cli and lib, but it is possible for a cli only or api only library.
-- test files are `lib/**/*.test.ts`
+- `src` contains all the actual logic of the library. `src/index.ts` is direct, any other file `src/x.ts` is `npm-lib-name/x`, src/(subdirs) contain the business logic.
+- At least one entrypoint is needed between cli and src, but it is possible for a cli only or api only library.
+- test files are `src/**/*.test.ts`
 - The dev environment is minimum: node >= 20.1.0 (for --experimental-test-coverage)
 - All logic in .scripts folders is moved into this package, except checkBuild, which is project specific.
 - Repo has scripts:
   - `"dev": "lib-easy dev"` (runs `node --test --watch`)
   - `"coverage": "lib-easy coverage"` (runs `node --test --experimental-test-coverage`)
-  - `"test": "node --test \"lib/**/*.test.ts\""`
+  - `"test": "node --test \"src/**/*.test.ts\""`
   - `"build": "lib-easy build"`
-  - `"checkBuild": "node --test dist/lib/index.test.js"` — the template default: a single test
+  - `"checkBuild": "node --test dist/src/index.test.js"` — the template default: a single test
     of the boilerplate package through its one cli+api entrypoint, against the build
     output; each lib replaces it with its own project-specific checkBuild
   - `"prepublishOnly": "lib-easy prePublish"` — `npm publish` runs the release flow itself

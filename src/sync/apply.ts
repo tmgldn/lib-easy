@@ -21,8 +21,8 @@ import {
   hasNoTs,
   hookLauncher,
   hooksDir,
-  LIB_SEEDS,
   type SeedFile,
+  SRC_SEEDS,
   tsconfigJson,
 } from "./contract.ts";
 import { applyManifest } from "./manifest.ts";
@@ -156,7 +156,7 @@ async function applyAdvisory(
  * ownership of is never re-added, and a deleted hello world stays deleted.
  */
 async function applySeeds(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
-  const seeds = (await hasNoTs(root, "lib")) ? LIB_SEEDS : [];
+  const seeds = (await hasNoTs(root, "src")) ? SRC_SEEDS : [];
   const results = await Promise.all(
     seeds.map((seed) => createIfMissing(join(root, seed.path), seed.content, seed.path, dryRun)),
   );

@@ -57,9 +57,9 @@ async function cliEntryProblems(root: string, cliEntryPoints: string[]): Promise
  * empty when the layout is clean.
  *
  * - `cli/*.ts` files contain only `export from` statements
- * - test files match `lib/**` + `*.test.ts` — no tests elsewhere
+ * - test files match `src/**` + `*.test.ts` — no tests elsewhere
  * - no `.scripts` folders exist
- * - at least one entrypoint exists between cli/ and lib/
+ * - at least one entrypoint exists between cli/ and src/
  */
 export async function checkLayout(root: string): Promise<string[]> {
   const problems: string[] = [];
@@ -72,14 +72,14 @@ export async function checkLayout(root: string): Promise<string[]> {
   }
 
   const cliEntryPoints = files.filter((file) => cliEntryFile.test(file));
-  const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
-  if (cliEntryPoints.length + libFiles.length === 0) {
-    problems.push("no entrypoint found: add cli/*.ts or lib/*.ts");
+  const srcFiles = files.filter((file) => file.startsWith("src/") && file.endsWith(".ts"));
+  if (cliEntryPoints.length + srcFiles.length === 0) {
+    problems.push("no entrypoint found: add cli/*.ts or src/*.ts");
   }
 
   for (const file of files) {
-    if (file.endsWith(".test.ts") && !file.startsWith("lib/")) {
-      problems.push(`${file}: test files must live under lib/ and match lib/**/*.test.ts`);
+    if (file.endsWith(".test.ts") && !file.startsWith("src/")) {
+      problems.push(`${file}: test files must live under src/ and match src/**/*.test.ts`);
     }
   }
 

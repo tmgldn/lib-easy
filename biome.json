@@ -47,6 +47,6 @@
     }
   },
   "files": {
-    "includes": ["cli/**", "lib/**", "*.json", "!templates"]
+    "includes": ["cli/**", "src/**", "*.json", "!templates"]
   }
 }

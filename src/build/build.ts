@@ -26,7 +26,7 @@ function distTarget(value: string): string | null {
   return relative.startsWith("dist/") && relative.endsWith(".js") ? relative : null;
 }
 
-/** The source file a dist target compiles from: dist/lib/index.js -> lib/index.ts. */
+/** The source file a dist target compiles from: dist/src/index.js -> src/index.ts. */
 function sourceOf(target: string): string {
   return `${target.slice("dist/".length, -".js".length)}.ts`;
 }

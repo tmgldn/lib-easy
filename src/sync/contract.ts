@@ -39,7 +39,7 @@ try {
   console.error(error);
   process.exit(1);
 }
-const bin = join(libEasyRoot, "dist/lib/cli/run.js");
+const bin = join(libEasyRoot, "dist/src/cli/run.js");
 const result = spawnSync(process.execPath, [bin, "${HOOK_COMMANDS[name]}", ...process.argv.slice(2)], {
   stdio: "inherit",
 });
@@ -74,7 +74,7 @@ export function tsconfigJson(): string {
   return `{
   "extends": "lib-easy/tsconfig.json",
   "compilerOptions": { "rootDir": "." },
-  "include": ["cli/**/*.ts", "lib/**/*.ts"]
+  "include": ["cli/**/*.ts", "src/**/*.ts"]
 }
 `;
 }
@@ -85,7 +85,7 @@ export function biomeJson(): string {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "extends": ["lib-easy/biome.json"],
   "files": {
-    "includes": ["cli/**", "lib/**", "types/**", "*.json"]
+    "includes": ["cli/**", "src/**", "types/**", "*.json"]
   }
 }
 `;
@@ -106,7 +106,7 @@ coverage/
  * the build output. It is the template default, not the project's own check —
  * each lib replaces it.
  */
-export const DEFAULT_CHECK_BUILD = "node --test dist/lib/index.test.js";
+export const DEFAULT_CHECK_BUILD = "node --test dist/src/index.test.js";
 
 /** The package.json scripts lib-easy seeds; user-owned, so never overwritten. */
 export const SEEDED_SCRIPTS: Record<string, string> = {
@@ -114,7 +114,7 @@ export const SEEDED_SCRIPTS: Record<string, string> = {
   coverage: "lib-easy coverage",
   build: "lib-easy build",
   checkBuild: DEFAULT_CHECK_BUILD,
-  test: 'node --test "lib/**/*.test.ts"',
+  test: 'node --test "src/**/*.test.ts"',
   prepublishOnly: "lib-easy prePublish",
 };
 
@@ -123,7 +123,7 @@ export const SEEDED_SCRIPTS: Record<string, string> = {
  * User-owned, so never overwritten.
  */
 export const SEEDED_EXPORTS: Record<string, string> = {
-  ".": "./dist/lib/index.js",
+  ".": "./dist/src/index.js",
 };
 
 const scopedPackagePrefix = /^@[^/]+\//;
@@ -134,7 +134,7 @@ const scopedPackagePrefix = /^@[^/]+\//;
  * output runs as-is. User-owned, so never overwritten.
  */
 export function seededBin(name: string): Record<string, string> {
-  return { [name.replace(scopedPackagePrefix, "")]: "./dist/lib/index.js" };
+  return { [name.replace(scopedPackagePrefix, "")]: "./dist/src/index.js" };
 }
 
 /** The lifecycle scripts lib-easy is allowed to run in a consumer project. */
@@ -158,16 +158,16 @@ export interface SeedFile {
 }
 
 /**
- * The hello-world lib slot, seeded only when `lib/` has no .ts files at all.
- * The single entrypoint follows the pattern of lib-easy's own `lib/cli/run.ts`:
+ * The hello-world src slot, seeded only when `src/` has no .ts files at all.
+ * The single entrypoint follows the pattern of lib-easy's own `src/cli/run.ts`:
  * the same file is both the api (it exports `greet` and `run`) and the cli
  * (its shebang makes the compiled file a bin, and the `import.meta.main`
  * block runs it directly in development). The seeded `exports` and `bin`
  * point at its compiled output.
  */
-export const LIB_SEEDS: SeedFile[] = [
+export const SRC_SEEDS: SeedFile[] = [
   {
-    path: "lib/index.ts",
+    path: "src/index.ts",
     content: `#!/usr/bin/env node
 export function greet(name: string): string {
   return \`hello, \${name}\`;
@@ -179,7 +179,7 @@ export function run(_args: string[]): Promise<number> {
   return Promise.resolve(0);
 }
 
-// Development entrypoint: \`node lib/index.ts\` runs the cli without a build.
+// Development entrypoint: \`node src/index.ts\` runs the cli without a build.
 if (import.meta.main === true) {
   run(process.argv.slice(2)).then(
     (code) => {
@@ -194,7 +194,7 @@ if (import.meta.main === true) {
 `,
   },
   {
-    path: "lib/index.test.ts",
+    path: "src/index.test.ts",
     content: `import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
 import { greet, run } from "./index.ts";
@@ -256,12 +256,12 @@ export async function hasNoTs(root: string, dir: string): Promise<boolean> {
 
 /**
  * The entrypoint invariant: a top-level `cli/*.ts` or any .ts file under
- * `lib/`. A project with no entrypoint and non-pristine slots has been
+ * `src/`. A project with no entrypoint and non-pristine slots has been
  * restructured away from the contract; with pristine slots it is just an
  * unstarted seed.
  */
 export async function entrypointExists(root: string): Promise<boolean> {
-  if (!(await hasNoTs(root, "lib"))) {
+  if (!(await hasNoTs(root, "src"))) {
     return true;
   }
   const cliEntries = await listDir(join(root, "cli"));

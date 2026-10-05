@@ -6,5 +6,5 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "exclude": ["lib/**/*.test.ts", "lib/e2e/**"]
+  "exclude": ["src/**/*.test.ts", "src/e2e/**"]
 }

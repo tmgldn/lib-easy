@@ -142,12 +142,12 @@ function checkBuildFinding(root: string, pkg: PackageJsonLike): Finding {
       message: 'checkBuild is still the "exit 1" tripwire; implement a project-specific check',
     };
   }
-  if (checkBuild === DEFAULT_CHECK_BUILD && !existsSync(join(root, "lib", "index.test.ts"))) {
+  if (checkBuild === DEFAULT_CHECK_BUILD && !existsSync(join(root, "src", "index.test.ts"))) {
     return {
       name: "checkBuild",
       ok: false,
       message:
-        "checkBuild is still the boilerplate default but lib/index.test.ts is gone; implement a project-specific check",
+        "checkBuild is still the boilerplate default but src/index.test.ts is gone; implement a project-specific check",
     };
   }
   return { name: "checkBuild", ok: true, message: `checkBuild runs "${checkBuild}"` };
@@ -249,9 +249,9 @@ async function entrypointFinding(root: string): Promise<Finding[]> {
   if (await entrypointExists(root)) {
     return [];
   }
-  const libPristine = await hasNoTs(root, "lib");
+  const srcPristine = await hasNoTs(root, "src");
   const cliPristine = await hasNoTs(root, "cli");
-  if (libPristine && cliPristine) {
+  if (srcPristine && cliPristine) {
     return [];
   }
   return [
@@ -259,7 +259,7 @@ async function entrypointFinding(root: string): Promise<Finding[]> {
       name: "entrypoint",
       ok: false,
       message:
-        "no entrypoint found: the layout must keep a top-level cli/*.ts or lib/**/*.ts; regenerating boilerplate would hide the restructure",
+        "no entrypoint found: the layout must keep a top-level cli/*.ts or src/**/*.ts; regenerating boilerplate would hide the restructure",
     },
   ];
 }
