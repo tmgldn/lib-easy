@@ -83,19 +83,7 @@ export async function buildProject(root: string): Promise<BuildResult> {
   }
   const compile = capture(
     tscBin(),
-    [
-      "-p",
-      buildConfig,
-      //
-      "--noEmit",
-      "false",
-      //
-      "--declaration",
-      "true",
-      //
-      "--outDir",
-      "dist",
-    ],
+    ["-p", buildConfig, "--noEmit", "false", "--declaration", "true", "--outDir", "dist"],
     { cwd: root },
   );
   if (compile.status !== 0) {
