@@ -16,7 +16,6 @@ import { readTextIfExists } from "../util/json.ts";
 import { capture } from "../util/spawn.ts";
 import {
   biomeJson,
-  CLI_SEEDS,
   gitignoreText,
   HOOK_NAMES,
   hasNoTs,
@@ -157,9 +156,7 @@ async function applyAdvisory(
  * ownership of is never re-added, and a deleted hello world stays deleted.
  */
 async function applySeeds(root: string, outcomes: EntryOutcome[], dryRun: boolean): Promise<void> {
-  const libPristine = await hasNoTs(root, "lib");
-  const cliPristine = await hasNoTs(root, "cli");
-  const seeds = [...(libPristine ? LIB_SEEDS : []), ...(cliPristine ? CLI_SEEDS : [])];
+  const seeds = (await hasNoTs(root, "lib")) ? LIB_SEEDS : [];
   const results = await Promise.all(
     seeds.map((seed) => createIfMissing(join(root, seed.path), seed.content, seed.path, dryRun)),
   );

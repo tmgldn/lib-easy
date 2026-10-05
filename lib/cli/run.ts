@@ -14,7 +14,7 @@ type CommandFn = (argv: string[]) => number | Promise<number>;
 const usage = `usage: lib-easy <command>
 
 commands:
-  build       build ESM + .d.ts output and CLI bins
+  build       build ESM + .d.ts output and make the package.json bin targets executable
   dev         run tests in watch mode
   coverage    run the tests with coverage
   sync        converge the project onto the lib-easy contract, then run the checks

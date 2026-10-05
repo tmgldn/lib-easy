@@ -102,8 +102,9 @@ coverage/
 
 /**
  * The checkBuild a fresh project starts from: a single test of the boilerplate
- * package through both its entrypoints, run against the build output. It is
- * the template default, not the project's own check — each lib replaces it.
+ * package through its one entrypoint, used as both cli and api, run against
+ * the build output. It is the template default, not the project's own check —
+ * each lib replaces it.
  */
 export const DEFAULT_CHECK_BUILD = "node --test dist/lib/index.test.js";
 
@@ -116,6 +117,25 @@ export const SEEDED_SCRIPTS: Record<string, string> = {
   test: 'node --test "lib/**/*.test.ts"',
   prepublishOnly: "lib-easy prePublish",
 };
+
+/**
+ * The exports lib-easy seeds: the package root through its single entrypoint.
+ * User-owned, so never overwritten.
+ */
+export const SEEDED_EXPORTS: Record<string, string> = {
+  ".": "./dist/lib/index.js",
+};
+
+const scopedPackagePrefix = /^@[^/]+\//;
+
+/**
+ * The bin lib-easy seeds: the package's single entrypoint, compiled, named
+ * after the package. The source seed carries the shebang, so the build
+ * output runs as-is. User-owned, so never overwritten.
+ */
+export function seededBin(name: string): Record<string, string> {
+  return { [name.replace(scopedPackagePrefix, "")]: "./dist/lib/index.js" };
+}
 
 /** The lifecycle scripts lib-easy is allowed to run in a consumer project. */
 export const ALLOWED_SCRIPTS: Record<string, string> = {
@@ -137,12 +157,39 @@ export interface SeedFile {
   content: string;
 }
 
-/** The hello-world lib slot, seeded only when `lib/` has no .ts files at all. */
+/**
+ * The hello-world lib slot, seeded only when `lib/` has no .ts files at all.
+ * The single entrypoint follows the pattern of lib-easy's own `lib/cli/run.ts`:
+ * the same file is both the api (it exports `greet` and `run`) and the cli
+ * (its shebang makes the compiled file a bin, and the `import.meta.main`
+ * block runs it directly in development). The seeded `exports` and `bin`
+ * point at its compiled output.
+ */
 export const LIB_SEEDS: SeedFile[] = [
   {
     path: "lib/index.ts",
-    content: `export function greet(name: string): string {
+    content: `#!/usr/bin/env node
+export function greet(name: string): string {
   return \`hello, \${name}\`;
+}
+
+/** CLI entrypoint: prints the greeting; returns a process exit code. */
+export function run(_args: string[]): Promise<number> {
+  process.stdout.write(\`\${greet("world")}\\n\`);
+  return Promise.resolve(0);
+}
+
+// Development entrypoint: \`node lib/index.ts\` runs the cli without a build.
+if (import.meta.main === true) {
+  run(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    },
+  );
 }
 `,
   },
@@ -150,26 +197,12 @@ export const LIB_SEEDS: SeedFile[] = [
     path: "lib/index.test.ts",
     content: `import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
-import { run } from "../cli/index.ts";
-import { greet } from "./index.ts";
+import { greet, run } from "./index.ts";
 
 test("the boilerplate package works from both cli and api", async () => {
   strictEqual(greet("world"), "hello, world");
   strictEqual(await run([]), 0);
 });
-`,
-  },
-];
-
-/** The cli slot, seeded only when `cli/` has no .ts files at all. */
-export const CLI_SEEDS: SeedFile[] = [
-  { path: "cli/index.ts", content: `export { run } from "../lib/cli/run.ts";\n` },
-  {
-    path: "lib/cli/run.ts",
-    content: `export function run(_args: string[]): Promise<number> {
-  process.stdout.write("todo: implement the cli\\n");
-  return Promise.resolve(0);
-}
 `,
   },
 ];

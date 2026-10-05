@@ -14,7 +14,9 @@ import {
   libEasyRange,
   newPackageJson,
   packageName,
+  SEEDED_EXPORTS,
   SEEDED_SCRIPTS,
+  seededBin,
 } from "./contract.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -148,6 +150,8 @@ export async function applyManifest(
   const seeded: [key: string, values: Record<string, string>][] = [
     ["scripts", SEEDED_SCRIPTS],
     ["allowScripts", ALLOWED_SCRIPTS],
+    ["exports", SEEDED_EXPORTS],
+    ["bin", seededBin(packageName(root))],
   ];
   for (const [key, values] of seeded) {
     changed = seedGroup(pkg, key, values, outcomes) || changed;

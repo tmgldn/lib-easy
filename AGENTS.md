@@ -59,11 +59,16 @@ registry lives in `lib/check/` and is shared by `sync --check`, the pre-push hoo
 
 The layout structure is fixed.
 
-- `cli` contains cli entrypoints. `cli/index.ts` is the same as the npm name. x.ts creates an x binary.
-  These entrypoint files contain only `export from` statements.
-  The CLI binary files (starting with #!/usr/bin/env node) are generated automatically from this file
-  by lib-easy during the build step.
-  If cli folder is missing or empty, no cli is generated; it is not considered necessary for a lib.
+- `cli` contains optional cli entrypoints. `cli/index.ts` is the same as the npm name. x.ts creates an
+  x binary. These entrypoint files contain only `export from` statements. A cli folder is not
+  necessary for a lib: the same source file can be both the cli and the api entrypoint, the pattern
+  of `lib/cli/run.ts` in this repository — export `run` for the api, start the file with the
+  shebang, and guard a direct-run block with `import.meta.main`.
+- package.json `exports` and `bin` are the source of truth for entrypoints, not the filesystem.
+  Every dist file they name is checked against its source equivalent in `lib` (or `cli`); a `bin`
+  target's source must start with the `#!/usr/bin/env node` shebang, and the build sets the compiled
+  file to 0o755. No bin files are generated and there is no `dist/bin`: the compiled entrypoint
+  is the bin.
 - `lib` contains all the actual logic of the library. `lib/index.ts` is direct, any other file `lib/x.ts` is `npm-lib-name/x`, lib/(subdirs) contain the business logic.
 - At least one entrypoint is needed between cli and lib, but it is possible for a cli only or api only library.
 - test files are `lib/**/*.test.ts`
@@ -75,7 +80,7 @@ The layout structure is fixed.
   - `"test": "node --test \"lib/**/*.test.ts\""`
   - `"build": "lib-easy build"`
   - `"checkBuild": "node --test dist/lib/index.test.js"` — the template default: a single test
-    of the boilerplate package through both its cli and api entrypoints, against the build
+    of the boilerplate package through its one cli+api entrypoint, against the build
     output; each lib replaces it with its own project-specific checkBuild
   - `"prepublishOnly": "lib-easy prePublish"` — `npm publish` runs the release flow itself
 - The project package.json carries `"allowScripts": { "lib-easy": "*" }`, allowing lib-easy's lifecycle
