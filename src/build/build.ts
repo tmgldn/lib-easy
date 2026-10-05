@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { chmod } from "node:fs/promises";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tscBin } from "../util/bins.ts";
 import { capture, tail } from "../util/spawn.ts";
@@ -19,6 +19,12 @@ interface Manifest {
 
 /** File mode with the executable bit set, for the bin targets. */
 const EXECUTABLE_MODE = 0o755;
+
+/** Name of the generated build config, in the project root so the paths inside the project tsconfig stay valid. */
+const BUILD_CONFIG = "tsconfig.lib-easy.build.json";
+
+/** The compilerOptions the build overrides the project tsconfig with. */
+const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist", rootDir: "." };
 
 /** A dist .js file the manifest names, normalized to a project-relative path. */
 function distTarget(value: string): string | null {
@@ -73,26 +79,43 @@ function resolveBin(root: string, target: string): { path: string | null; proble
 
 /**
  * Builds a lib project: ESM + .d.ts output via tsc (no CJS, no bundling).
- * The manifest is the source of truth: every dist file `exports` and `bin`
- * name is checked against its source equivalent, and each `bin` target's
- * source must start with the shebang its compiled file runs with. The build
- * then sets each bin target executable (0o755); nothing is generated into
- * the output — the compiled entrypoint is the bin.
+ * The build config is generated, not passed on the command line: tsc resolves
+ * tsconfig.json with --showConfig, the build merges its compilerOptions
+ * overrides into that resolved config, and tsc compiles from the merged file
+ * (a temporary file in the root, removed afterwards). The manifest is the
+ * source of truth: every dist file `exports` and `bin` name is checked
+ * against its source equivalent, and each `bin` target's source must start
+ * with the shebang its compiled file runs with. The build then sets each bin
+ * target executable (0o755); nothing is generated into the output — the
+ * compiled entrypoint is the bin.
  */
 export async function buildProject(root: string): Promise<BuildResult> {
   const buildConfig = join(root, "tsconfig.json");
   if (!existsSync(buildConfig)) {
     throw new Error("tsconfig.json not found");
   }
-  const compile = capture(
-    tscBin(),
-    ["-p", buildConfig, "--noEmit", "false", "--declaration", "true", "--outDir", "dist"],
-    { cwd: root },
-  );
-  if (compile.status !== 0) {
+  const generated = join(root, BUILD_CONFIG);
+  const resolved = capture(tscBin(), ["-p", buildConfig, "--showConfig"], { cwd: root });
+  if (resolved.status !== 0) {
     throw new Error(
-      `build failed while running tsc:\n${tail(`${compile.stdout}${compile.stderr}`)}`,
+      `build failed while reading tsconfig.json:\n${tail(`${resolved.stdout}${resolved.stderr}`)}`,
     );
+  }
+  const config = JSON.parse(resolved.stdout) as Record<string, unknown>;
+  config.compilerOptions = {
+    ...(config.compilerOptions as Record<string, unknown> | undefined),
+    ...BUILD_OPTIONS,
+  };
+  await writeFile(generated, `${JSON.stringify(config, null, 2)}\n`);
+  try {
+    const compile = capture(tscBin(), ["-p", BUILD_CONFIG], { cwd: root });
+    if (compile.status !== 0) {
+      throw new Error(
+        `build failed while running tsc:\n${tail(`${compile.stdout}${compile.stderr}`)}`,
+      );
+    }
+  } finally {
+    await rm(generated, { force: true });
   }
 
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;

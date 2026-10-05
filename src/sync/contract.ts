@@ -73,7 +73,6 @@ export function hooksDir(root: string): string | null {
 export function tsconfigJson(): string {
   return `{
   "extends": "lib-easy/tsconfig.json",
-  "compilerOptions": { "rootDir": "." },
   "include": ["cli/**/*.ts", "src/**/*.ts"]
 }
 `;
