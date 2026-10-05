@@ -234,10 +234,10 @@ export function parseCommitMessage(message: string): {
   commit: ParsedCommit | null;
   problems: CommitProblem[];
 } {
-  const normalized = message.replace(CRLF, "\n").replace(TRAILING_NEWLINES, "");
-  const lines = normalized.split("\n");
+  const normalised = message.replace(CRLF, "\n").replace(TRAILING_NEWLINES, "");
+  const lines = normalised.split("\n");
   const headerLine = lines[0] ?? "";
-  if (normalized.trim() === "" || headerLine.trim() === "") {
+  if (normalised.trim() === "" || headerLine.trim() === "") {
     return { commit: null, problems: problem("commit message is empty", 0, 0, 0) };
   }
   const { pieces, problems } = readHeader(headerLine);

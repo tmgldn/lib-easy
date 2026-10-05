@@ -11,9 +11,9 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { writeChangelogSection } from "../changelog/changelog.ts";
 import { configFindings, type PackageJsonLike } from "../sync/findings.ts";
-import { ask } from "../util/ask.ts";
 import { readJson, writeJson } from "../util/json.ts";
 import { runAttached } from "../util/spawn.ts";
 import { processStreams, type Streams } from "../util/streams.ts";
@@ -225,6 +225,20 @@ function finishRelease(pkg: PackageJsonLike, plan: ReleasePlan, log: Logger): nu
     log("release: to publish, run `npm publish`");
   }
   return 0;
+}
+/**
+ * Asks the user a question on the given stdin and resolves with the trimmed
+ * answer; the prompt is written to the given stdout.
+ */
+function ask(prompt: string, streams: Streams = processStreams): Promise<string> {
+  const readline = createInterface({ input: streams.stdin, output: streams.stdout });
+  const endsWithSpace = prompt === "" || prompt.endsWith(" ") || prompt.endsWith("\n");
+  return new Promise((resolve) => {
+    readline.question(endsWithSpace ? prompt : `${prompt} `, (answer) => {
+      readline.close();
+      resolve(answer.trim());
+    });
+  });
 }
 
 /** Plans and executes the release; returns a process exit code. */
