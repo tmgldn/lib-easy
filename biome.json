@@ -21,6 +21,9 @@
         "noNodejsModules": "off",
         "noProcessGlobal": "off"
       },
+      "suspicious": {
+        "noConsole": "off"
+      },
       "performance": {
         "noBarrelFile": "off"
       },
@@ -45,17 +48,5 @@
   },
   "files": {
     "includes": ["cli/**", "lib/**", "*.json", "!templates"]
-  },
-  "overrides": [
-    {
-      "includes": ["cli/**"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noConsole": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

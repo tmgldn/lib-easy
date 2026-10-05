@@ -6,6 +6,7 @@
  * with the plan otherwise.
  */
 
+import { createInterface } from "node:readline";
 import type { PackageJsonLike } from "../sync/findings.ts";
 import { capture } from "../util/spawn.ts";
 import {
@@ -14,7 +15,7 @@ import {
   type ReleaseData,
   renderReleaseMarkdown,
 } from "./conventional.ts";
-import type { PublishedVersion, RegistryOwnership } from "./registry.ts";
+import { resolvePublishedVersion, resolveRegistryOwnership } from "./registry.ts";
 import {
   NEW_VERSION,
   overridesComputed,
@@ -22,20 +23,6 @@ import {
   type Version,
   versionToString,
 } from "./version.ts";
-
-/** The release flow's single output channel. */
-export type Logger = (message: string) => void;
-
-/** The seams the release runs through, injectable so tests can simulate the whole deploy. */
-export interface ReleaseDeps {
-  resolvePublishedVersion: (name: string, root: string) => Promise<PublishedVersion>;
-  resolveRegistryOwnership: (name: string, root: string) => Promise<RegistryOwnership>;
-  audit: (root: string) => Promise<void>;
-  /** Runs an npm subcommand (install, run, publish) from the project root. */
-  npm: (args: readonly string[]) => Promise<number | null>;
-  /** Asks the user for confirmation; resolvable with anything. */
-  ask: (prompt: string) => Promise<string>;
-}
 
 /** The release plan: the version pair, the classified commits and the notes. */
 export interface ReleasePlan {
@@ -68,12 +55,11 @@ function preparedVersion(root: string, pkg: PackageJsonLike): string | null {
 /** The commits since the last tag; an exit code when git log fails. */
 function commitsSinceTag(
   root: string,
-  log: Logger,
 ): Awaited<ReturnType<typeof getCommitsSinceLastTag>> | number {
   try {
     return getCommitsSinceLastTag(root);
   } catch (error) {
-    log(`release: ${error instanceof Error ? error.message : "git log failed"}`);
+    console.log(`release: ${error instanceof Error ? error.message : "git log failed"}`);
     return 1;
   }
 }
@@ -92,46 +78,56 @@ function nextVersionOf(pkg: PackageJsonLike, data: ReleaseData): string {
 }
 
 /**
+ * Asks the user a question on the process stdin and resolves with the
+ * trimmed answer; the prompt is written to the process stdout.
+ */
+function ask(prompt: string): Promise<string> {
+  const readline = createInterface({ input: process.stdin, output: process.stdout });
+  const endsWithSpace = prompt === "" || prompt.endsWith(" ") || prompt.endsWith("\n");
+  return new Promise((resolve) => {
+    readline.question(endsWithSpace ? prompt : `${prompt} `, (answer) => {
+      readline.close();
+      resolve(answer.trim());
+    });
+  });
+}
+
+/**
  * The version inference: the published version on the registry, the commits
  * since the last tag, and the next version. An exit code when the release
  * must be refused (or is already prepared); the plan otherwise.
  */
-export async function inferPlan(
-  root: string,
-  pkg: PackageJsonLike,
-  deps: ReleaseDeps,
-  log: Logger,
-): Promise<ReleasePlan | number> {
-  const published = await deps.resolvePublishedVersion(pkg.name ?? "", root);
+export async function inferPlan(root: string, pkg: PackageJsonLike): Promise<ReleasePlan | number> {
+  const published = await resolvePublishedVersion(pkg.name ?? "", root);
   if (published.warning !== undefined) {
-    log(`release: ${published.warning}`);
+    console.log(`release: ${published.warning}`);
   }
   if (published.version !== null) {
-    const ownership = await deps.resolveRegistryOwnership(pkg.name ?? "", root);
+    const ownership = await resolveRegistryOwnership(pkg.name ?? "", root);
     if (ownership.error !== undefined) {
-      log(`release: ${ownership.error}`);
+      console.log(`release: ${ownership.error}`);
       return 1;
     }
     if (ownership.warning !== undefined) {
-      log(`release: ${ownership.warning}`);
+      console.log(`release: ${ownership.warning}`);
     } else if (!ownership.owned) {
-      log(
+      console.log(
         `release: "${pkg.name}" is already owned by someone else on the npm registry; pick another name`,
       );
       return 1;
     }
   }
-  const commits = commitsSinceTag(root, log);
+  const commits = commitsSinceTag(root);
   if (typeof commits === "number") {
     return commits;
   }
   if (commits.length === 0) {
     const prepared = preparedVersion(root, pkg);
     if (prepared !== null) {
-      log(`release: v${prepared} is already prepared; ready for npm publish`);
+      console.log(`release: v${prepared} is already prepared; ready for npm publish`);
       return 0;
     }
-    log("release: no new commits since the last release");
+    console.log("release: no new commits since the last release");
     return 1;
   }
   const prev = published.version ?? NEW_VERSION;
@@ -140,23 +136,19 @@ export async function inferPlan(
 }
 
 /** Prints the plan and the checklist, then asks; an exit code when declined, else null. */
-export async function confirmPlan(
-  plan: ReleasePlan,
-  deps: ReleaseDeps,
-  log: Logger,
-): Promise<number | null> {
-  log(`release: ${versionToString(plan.prev)} => ${plan.next}`);
+export async function confirmPlan(plan: ReleasePlan): Promise<number | null> {
+  console.log(`release: ${versionToString(plan.prev)} => ${plan.next}`);
   if (plan.markdown !== "") {
-    log(plan.markdown.trimEnd());
+    console.log(plan.markdown.trimEnd());
   }
-  log("release: final checklist:");
+  console.log("release: final checklist:");
   for (const item of FINAL_CHECKLIST) {
-    log(`release:   - ${item}`);
+    console.log(`release:   - ${item}`);
   }
 
-  const answer = (await deps.ask(`release ${plan.next}? [N/y]`)).trim().toLowerCase();
+  const answer = (await ask(`release ${plan.next}? [N/y]`)).trim().toLowerCase();
   if (answer !== "y") {
-    log("release: aborted");
+    console.log("release: aborted");
     return 1;
   }
   return null;

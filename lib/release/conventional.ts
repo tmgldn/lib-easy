@@ -3,7 +3,7 @@
  * last `v#.#.#` tag are classified as major/minor/patch, and the highest
  * classification decides the version increment. The git surface is one
  * collector — `tag --list v*` plus a single log format — shared with the
- * changelog; everything runs through the spawn seam.
+ * changelog; everything shells out to git directly.
  */
 
 import { parseCommitMessage } from "../commit/commit.ts";

@@ -7,9 +7,7 @@
 
 import { join } from "node:path";
 import { readJson } from "../util/json.ts";
-import { printErrLine, printLine } from "../util/out.ts";
 import { capture, runShellAttached } from "../util/spawn.ts";
-import { processStreams, type Streams } from "../util/streams.ts";
 import { shellEscape } from "./glob.ts";
 import { type Instruction, instructionsToPipelines, type Pipeline } from "./pipelines.ts";
 
@@ -60,7 +58,7 @@ function parseInstructions(config: unknown): { instructions?: Instruction[]; err
  * escaped paths of the files that participate in it, in run order.
  */
 function planCommands(pipelines: Pipeline[]): [command: string, paths: string[]][] {
-  const planned: [string, string[]][] = [];
+  const planned: [command: string, paths: string[]][] = [];
   for (const pipeline of pipelines) {
     for (const [index, command] of pipeline.commands.entries()) {
       const paths = pipeline.entries
@@ -75,17 +73,16 @@ function planCommands(pipelines: Pipeline[]): [command: string, paths: string[]]
 /** Runs the planned commands against their files, chunk by chunk; an exit code. */
 async function runCommands(
   root: string,
-  streams: Streams,
   planned: [command: string, paths: string[]][],
 ): Promise<number> {
   for (const [command, paths] of planned) {
     for (const chunk of chunkPaths(command, paths)) {
       const full = `${command} ${chunk.join(" ")}`.trimEnd();
-      printLine(`preCommit: ${full}`, streams);
+      console.log(`preCommit: ${full}`);
       // biome-ignore lint/performance/noAwaitInLoops: commands must run in order and stop at the first failure
-      const code = await runShellAttached(full, { cwd: root, streams });
+      const code = await runShellAttached(full, { cwd: root });
       if (code !== 0) {
-        printErrLine(`preCommit: "${command}" failed`, streams);
+        console.error(`preCommit: "${command}" failed`);
         return 1;
       }
     }
@@ -94,30 +91,26 @@ async function runCommands(
 }
 
 /** Runs the staged-file pipelines; returns a process exit code. */
-export async function runPreCommit(
-  root: string,
-  streams: Streams = processStreams,
-): Promise<number> {
+export async function runPreCommit(root: string): Promise<number> {
   let config: unknown;
   try {
     const packageJson = await readJson<{ preCommit?: unknown }>(join(root, "package.json"));
     config = packageJson.preCommit;
   } catch (readError) {
-    printErrLine(
+    console.error(
       `preCommit: could not read package.json: ${
         readError instanceof Error ? readError.message : readError
       }`,
-      streams,
     );
     return 1;
   }
   if (config === undefined) {
-    printLine('preCommit: no "preCommit" config, nothing to do', streams);
+    console.log('preCommit: no "preCommit" config, nothing to do');
     return 0;
   }
   const { instructions, error } = parseInstructions(config);
   if (instructions === undefined || error !== undefined) {
-    printErrLine(`preCommit: ${error ?? "invalid config"}`, streams);
+    console.error(`preCommit: ${error ?? "invalid config"}`);
     return 1;
   }
 
@@ -125,7 +118,7 @@ export async function runPreCommit(
     cwd: root,
   });
   if (staged.status !== 0) {
-    printErrLine("preCommit: git diff failed; is this a git repository?", streams);
+    console.error("preCommit: git diff failed; is this a git repository?");
     return 1;
   }
   const filePaths = staged.stdout
@@ -133,10 +126,10 @@ export async function runPreCommit(
     .map((line) => line.trim())
     .filter((line) => line !== "");
   if (filePaths.length === 0) {
-    printLine("preCommit: nothing staged", streams);
+    console.log("preCommit: nothing staged");
     return 0;
   }
 
   const pipelines = instructionsToPipelines(instructions, filePaths);
-  return runCommands(root, streams, planCommands(pipelines));
+  return runCommands(root, planCommands(pipelines));
 }

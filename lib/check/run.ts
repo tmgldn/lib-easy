@@ -1,13 +1,11 @@
-import { errorMessage, printLine } from "../util/out.ts";
-import { processStreams, type Streams } from "../util/streams.ts";
+import { errorMessage } from "../util/out.ts";
 import { allChecks } from "./registry.ts";
 
 /**
  * The aggregate `lib-easy check`: runs every registered check, prints one
- * PASS/FAIL line per check to the given stdout and returns a process exit
- * code. This is the CI.
+ * PASS/FAIL line per check and returns a process exit code. This is the CI.
  */
-export async function runChecks(root: string, streams: Streams = processStreams): Promise<number> {
+export async function runChecks(root: string): Promise<number> {
   const checks = await allChecks();
   const ctx = { root };
   const outcomes = await Promise.all(
@@ -23,16 +21,16 @@ export async function runChecks(root: string, streams: Streams = processStreams)
   let failed = false;
   for (const { check, error } of outcomes) {
     if (error === null) {
-      printLine(`PASS  ${check.name}`, streams);
+      console.log(`PASS  ${check.name}`);
     } else {
       failed = true;
-      printLine(`FAIL  ${check.name}: ${errorMessage(error)}`, streams);
+      console.log(`FAIL  ${check.name}: ${errorMessage(error)}`);
     }
   }
   if (failed) {
-    printLine("check: FAILED", streams);
+    console.log("check: FAILED");
     return 1;
   }
-  printLine("check: ok", streams);
+  console.log("check: ok");
   return 0;
 }

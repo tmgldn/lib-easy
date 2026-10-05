@@ -1,5 +1,5 @@
 /**
- * The npm registry seam of the release flow, absorbing pub-time: the latest
+ * The npm registry side of the release flow, absorbing pub-time: the latest
  * published version of a name and, when it exists, whether the current npm
  * user may publish it. Unreachable registry answers degrade to a warning when
  * offline and to a hard error when the registry is reachable.
@@ -7,7 +7,6 @@
 
 import { lookup } from "node:dns/promises";
 import { capture, runAttached } from "../util/spawn.ts";
-import { processStreams, type Streams } from "../util/streams.ts";
 import { parseVersion, type Version } from "./version.ts";
 
 export interface PublishedVersion {
@@ -97,8 +96,8 @@ export async function resolveRegistryOwnership(
 }
 
 /** Fails unless `npm audit` exits cleanly. */
-export async function npmAudit(root: string, streams: Streams = processStreams): Promise<void> {
-  const code = await runAttached("npm", ["audit"], { cwd: root, streams });
+export async function npmAudit(root: string): Promise<void> {
+  const code = await runAttached("npm", ["audit"], { cwd: root });
   if (code !== 0) {
     throw new Error("npm audit reported problems");
   }

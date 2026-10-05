@@ -273,12 +273,6 @@ export function parseCommitMessage(message: string): {
   };
 }
 
-/** Human-readable description of why a commit message is invalid, or null when valid. */
-function commitMessageProblem(message: string): string | null {
-  const { problems } = parseCommitMessage(message);
-  return problems[0]?.message ?? null;
-}
-
 /** Renders problems as human-readable `line:col message` lines. */
 export function formatProblems(problems: CommitProblem[]): string {
   return problems.map((item) => `${item.line + 1}:${item.colStart + 1} ${item.message}`).join("\n");

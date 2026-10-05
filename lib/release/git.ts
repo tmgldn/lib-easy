@@ -1,6 +1,6 @@
 /**
  * The git status surface of the release flow: the branch, its upstream
- * relationship and the worktree state, read through the spawn seam.
+ * relationship and the worktree state, read by running git.
  */
 
 import { capture } from "../util/spawn.ts";

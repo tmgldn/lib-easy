@@ -12,31 +12,28 @@ import { runChecks } from "../check/run.ts";
 import { applyContract, type EntryOutcome } from "../sync/apply.ts";
 import { manifestName } from "../sync/contract.ts";
 import { configFindings, type Finding } from "../sync/findings.ts";
-import { printErrLine, printLine } from "../util/out.ts";
 import { runAttached } from "../util/spawn.ts";
-import { processStreams, type Streams } from "../util/streams.ts";
 
 const USAGE = "usage: lib-easy sync [--check]";
 
-async function installIfMissing(root: string, streams: Streams): Promise<void> {
+async function installIfMissing(root: string): Promise<void> {
   if (!existsSync(join(root, "package.json")) || existsSync(join(root, "node_modules"))) {
     return;
   }
-  printLine("sync: node_modules is missing; running npm install", streams);
-  await runAttached("npm", ["install"], { cwd: root, streams });
+  console.log("sync: node_modules is missing; running npm install");
+  await runAttached("npm", ["install"], { cwd: root });
 }
 
 /** Prints the outcome lines; true when a --check report found drift. */
-function reportOutcomes(outcomes: EntryOutcome[], check: boolean, streams: Streams): boolean {
+function reportOutcomes(outcomes: EntryOutcome[], check: boolean): boolean {
   let failed = false;
   for (const outcome of outcomes) {
     if (outcome.action === "kept" || !check) {
-      printLine(`${outcome.action}  ${outcome.target}`, streams);
+      console.log(`${outcome.action}  ${outcome.target}`);
     } else {
       failed = true;
-      printLine(
+      console.log(
         `FAIL  ${outcome.target}: ${outcome.reason ?? "drifts from the lib-easy contract"}; run lib-easy sync`,
-        streams,
       );
     }
   }
@@ -44,12 +41,12 @@ function reportOutcomes(outcomes: EntryOutcome[], check: boolean, streams: Strea
 }
 
 /** Prints the failed findings; true when any finding is not ok. */
-function reportFindings(findings: Finding[], streams: Streams): boolean {
+function reportFindings(findings: Finding[]): boolean {
   let failed = false;
   for (const finding of findings) {
     if (!finding.ok) {
       failed = true;
-      printLine(`FAIL  ${finding.name}: ${finding.message}`, streams);
+      console.log(`FAIL  ${finding.name}: ${finding.message}`);
     }
   }
   return failed;
@@ -60,12 +57,12 @@ function reportFindings(findings: Finding[], streams: Streams): boolean {
  * after a fresh bootstrap seeded the manifest — install the toolchain now so
  * the checks below can run.
  */
-async function handleRangeChange(root: string, check: boolean, streams: Streams): Promise<void> {
+async function handleRangeChange(root: string, check: boolean): Promise<void> {
   if (check || existsSync(join(root, "node_modules"))) {
-    printLine("sync: lib-easy dependency range updated; run `npm install` to install it", streams);
+    console.log("sync: lib-easy dependency range updated; run `npm install` to install it");
     return;
   }
-  await installIfMissing(root, streams);
+  await installIfMissing(root);
 }
 
 /**
@@ -74,38 +71,35 @@ async function handleRangeChange(root: string, check: boolean, streams: Streams)
  * for the hooks to live in, and installed dependencies for the checks to
  * run. `sync --check` never writes, so it skips all of this.
  */
-async function bootstrap(root: string, streams: Streams): Promise<void> {
+async function bootstrap(root: string): Promise<void> {
   if (!existsSync(join(root, ".git"))) {
-    const code = await runAttached("git", ["init", "-b", "main"], { cwd: root, streams });
+    const code = await runAttached("git", ["init", "-b", "main"], { cwd: root });
     if (code === 0) {
-      printLine("created  git repository on branch main", streams);
+      console.log("created  git repository on branch main");
     }
   }
-  await installIfMissing(root, streams);
+  await installIfMissing(root);
 }
 
-export async function runCommand(
-  streams: Streams = processStreams,
-  argv: string[] = [],
-): Promise<number> {
+export async function runCommand(argv: string[] = []): Promise<number> {
   const unknown = argv.filter((arg) => arg !== "--check");
   if (unknown.length > 0) {
-    printErrLine(`sync: unknown option "${unknown[0] ?? ""}"`, streams);
-    printErrLine(USAGE, streams);
+    console.error(`sync: unknown option "${unknown[0] ?? ""}"`);
+    console.error(USAGE);
     return 1;
   }
   const check = argv.includes("--check");
   const root = process.cwd();
   const self = manifestName(root) === "lib-easy";
   if (!check) {
-    await bootstrap(root, streams);
+    await bootstrap(root);
   }
   const { outcomes, rangeChanged } = await applyContract(root, { dryRun: check, self });
-  let failed = reportOutcomes(outcomes, check, streams);
+  let failed = reportOutcomes(outcomes, check);
   if (rangeChanged) {
-    await handleRangeChange(root, check, streams);
+    await handleRangeChange(root, check);
   }
-  failed = reportFindings(await configFindings(root), streams) || failed;
-  const code = await runChecks(root, streams);
+  failed = reportFindings(await configFindings(root)) || failed;
+  const code = await runChecks(root);
   return failed || code !== 0 ? 1 : 0;
 }

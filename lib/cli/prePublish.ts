@@ -1,7 +1,5 @@
 import { runChecks } from "../check/run.ts";
 import { runRelease } from "../release/release.ts";
-import { printLine } from "../util/out.ts";
-import { processStreams, type Streams } from "../util/streams.ts";
 
 /**
  * `lib-easy prePublish`: the release flow up to (but not including)
@@ -11,15 +9,12 @@ import { processStreams, type Streams } from "../util/streams.ts";
  * changelog, clean reinstall, build, checkBuild, license banners, commit,
  * tag and push. `npm publish` is run by the user afterwards.
  */
-export async function runCommand(streams: Streams = processStreams): Promise<number> {
-  printLine("prePublish: running the full check first", streams);
-  const code = await runChecks(process.cwd(), streams);
+export async function runCommand(): Promise<number> {
+  console.log("prePublish: running the full check first");
+  const code = await runChecks(process.cwd());
   if (code !== 0) {
-    printLine("prePublish: refused, check failed", streams);
+    console.log("prePublish: refused, check failed");
     return 1;
   }
-  return runRelease(process.cwd(), {
-    log: (message) => printLine(message, streams),
-    streams,
-  });
+  return runRelease(process.cwd());
 }

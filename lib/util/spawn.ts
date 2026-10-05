@@ -1,7 +1,4 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
-
-import { processStreams, type Streams } from "./streams.ts";
 
 export interface CapturedResult {
   status: number | null;
@@ -13,8 +10,6 @@ export interface CapturedResult {
 export interface SpawnOptions {
   cwd?: string;
   env?: Record<string, string | undefined>;
-  /** The console attached children inherit; the default is the process one. */
-  streams?: Streams;
 }
 
 /**
@@ -54,46 +49,25 @@ function attach(child: ChildProcess): Promise<number | null> {
   });
 }
 
-/**
- * Forwards a piped child's stdio to custom streams. Node only accepts real
- * file-descriptor streams as stdio entries, so anything else is piped and
- * forwarded; with `stdio: "pipe"` the sockets always exist, even when the
- * spawn itself later fails.
- */
-function attachStreams(child: ChildProcess, streams: Streams): void {
-  const piped = child as ChildProcess & { stdin: Writable; stdout: Readable; stderr: Readable };
-  piped.stdout.pipe(streams.stdout);
-  piped.stderr.pipe(streams.stderr);
-  streams.stdin.pipe(piped.stdin);
-}
-
-/** Runs a command attached to the given streams (interactive or long-running). */
+/** Runs a command attached to the process console (interactive or long-running). */
 export function runAttached(
   command: string,
   args: readonly string[],
   options?: SpawnOptions,
 ): Promise<number | null> {
-  const shared = { cwd: options?.cwd, env: childEnv(options) };
-  if ((options?.streams ?? processStreams) === processStreams) {
-    return attach(spawn(command, args, { ...shared, stdio: "inherit" }));
-  }
-  const child = spawn(command, args, { ...shared, stdio: "pipe" });
-  attachStreams(child, options?.streams as Streams);
-  return attach(child);
+  return attach(
+    spawn(command, args, { cwd: options?.cwd, env: childEnv(options), stdio: "inherit" }),
+  );
 }
 
 /**
- * Runs a shell command string attached to the given streams, for
+ * Runs a shell command string attached to the process console, for
  * user-configured commands whose arguments were shell-escaped by the caller.
  */
 export function runShellAttached(command: string, options?: SpawnOptions): Promise<number | null> {
-  const shared = { cwd: options?.cwd, env: childEnv(options) };
-  if ((options?.streams ?? processStreams) === processStreams) {
-    return attach(spawn(command, { ...shared, shell: true, stdio: "inherit" }));
-  }
-  const child = spawn(command, { ...shared, shell: true, stdio: "pipe" });
-  attachStreams(child, options?.streams as Streams);
-  return attach(child);
+  return attach(
+    spawn(command, { cwd: options?.cwd, env: childEnv(options), shell: true, stdio: "inherit" }),
+  );
 }
 
 /** Last lines of captured output, for error messages. */
