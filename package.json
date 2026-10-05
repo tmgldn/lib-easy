@@ -11,7 +11,7 @@
     "url": "https://tmgldn.com"
   },
   "bin": {
-    "lib-easy": "dist/bin/lib-easy.js"
+    "lib-easy": "bin/lib-easy.js"
   },
   "exports": {
     ".": "./dist/cli/index.js",
@@ -20,6 +20,7 @@
     "./biome.json": "./biome.json"
   },
   "files": [
+    "bin",
     "dist",
     "tsconfig.json",
     "biome.json"
@@ -39,11 +40,10 @@
   ],
   "scripts": {
     "dev": "node --test --watch \"lib/**/*.test.ts\"",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test \"lib/**/*.test.ts\"",
     "coverage": "node --test --experimental-test-coverage \"lib/**/*.test.ts\"",
-    "build": "node lib/cli/run.ts build",
-    "prepublishOnly": "node lib/cli/run.ts prePublish",
-    "checkBuild": "exit 0",
-    "test": "node --test \"lib/**/*.test.ts\""
+    "prepublishOnly": "npm test && npm run build"
   },
   "dependencies": {
     "@biomejs/biome": "^2.5.15",

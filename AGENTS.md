@@ -82,4 +82,7 @@ The layout structure is fixed.
   scripts for every version
 - Build output is **ESM only**, with `.d.ts` type declarations. No CJS output, no bundling.
 
-The lib-easy repository itself can run its own scripts on itself, from source (`node lib/cli/run.ts ...`).
+lib-easy does **not** run itself. Nothing in this repository uses lib-easy code to build or
+maintain the repository: the build is plain `tsc -p tsconfig.build.json`, the `lib-easy` bin is
+a checked-in static shim (`bin/lib-easy.js`, not generated), and the release flow's version
+bump, changelog, commit, tag and push are done manually by the maintainer.
