@@ -1,8 +1,3 @@
-/**
- * The git status surface of the release flow: the branch, its upstream
- * relationship and the worktree state, read by running git.
- */
-
 import { capture } from "../util/spawn.ts";
 
 export interface GitStatus {
@@ -16,7 +11,6 @@ export interface GitStatus {
 
 const BRANCH_AB_PATTERN = /^# branch\.ab \+(\d+) -(\d+)$/;
 
-/** The ahead/behind counts of a `# branch.ab` line, or null when it is malformed. */
 function branchCounts(line: string): { ahead: number; behind: number } | null {
   const match = BRANCH_AB_PATTERN.exec(line.trim());
   if (match === null) {
@@ -28,7 +22,6 @@ function branchCounts(line: string): { ahead: number; behind: number } | null {
   };
 }
 
-/** The branch and worktree state parsed from `git status --porcelain=2 --branch`. */
 function parseStatusLines(stdout: string): Omit<GitStatus, "remotes"> {
   let branch = "";
   let upstream: string | null = null;
@@ -53,15 +46,12 @@ function parseStatusLines(stdout: string): Omit<GitStatus, "remotes"> {
   return { branch, upstream, ahead, behind, clean };
 }
 
-/** The branch, its upstream relationship, the worktree state and the remotes. */
-export function readGitStatus(root: string): GitStatus {
-  const status = capture("git", ["--no-optional-locks", "status", "--porcelain=2", "--branch"], {
-    cwd: root,
-  });
+export function readGitStatus(): GitStatus {
+  const status = capture("git", ["--no-optional-locks", "status", "--porcelain=2", "--branch"]);
   if (status.status !== 0) {
     throw new Error("not a git repository (or git failed)");
   }
-  const remotes = capture("git", ["remote"], { cwd: root })
+  const remotes = capture("git", ["remote"])
     .stdout.split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");

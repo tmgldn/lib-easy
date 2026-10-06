@@ -1,10 +1,3 @@
-/**
- * The npm registry side of the release flow, absorbing pub-time: the latest
- * published version of a name and, when it exists, whether the current npm
- * user may publish it. Unreachable registry answers degrade to a warning when
- * offline and to a hard error when the registry is reachable.
- */
-
 import { lookup } from "node:dns/promises";
 import { capture, runAttached } from "../util/spawn.ts";
 import { parseVersion, type Version } from "./version.ts";
@@ -33,12 +26,8 @@ async function isOnline(): Promise<boolean> {
   }
 }
 
-/** Latest published version on the npm registry; null when never published. */
-export async function resolvePublishedVersion(
-  name: string,
-  root: string,
-): Promise<PublishedVersion> {
-  const result = capture("npm", ["show", name, "version"], { cwd: root });
+export async function resolvePublishedVersion(name: string): Promise<PublishedVersion> {
+  const result = capture("npm", ["show", name, "version"]);
   if (result.status === 0) {
     const version = parseVersion(result.stdout.trim());
     if (version !== null) {
@@ -54,17 +43,8 @@ export async function resolvePublishedVersion(
   };
 }
 
-/**
- * Whether the current npm user may publish a name that already exists on the
- * registry: a package owned by someone else would fail `npm publish` with
- * E403 only after the release was committed and tagged, so it is refused
- * up front.
- */
-export async function resolveRegistryOwnership(
-  name: string,
-  root: string,
-): Promise<RegistryOwnership> {
-  const user = capture("npm", ["whoami"], { cwd: root });
+export async function resolveRegistryOwnership(name: string): Promise<RegistryOwnership> {
+  const user = capture("npm", ["whoami"]);
   if (user.status !== 0) {
     if (await isOnline()) {
       return { owned: false, error: "not logged into npm; run npm login before releasing" };
@@ -74,7 +54,7 @@ export async function resolveRegistryOwnership(
       warning: "could not reach the npm registry; skipping the ownership check",
     };
   }
-  const owners = capture("npm", ["owner", "ls", name], { cwd: root });
+  const owners = capture("npm", ["owner", "ls", name]);
   if (owners.status !== 0) {
     if (await isOnline()) {
       return {
@@ -95,9 +75,8 @@ export async function resolveRegistryOwnership(
   return { owned: listed.includes(user.stdout.trim().toLowerCase()) };
 }
 
-/** Fails unless `npm audit` exits cleanly. */
-export async function npmAudit(root: string): Promise<void> {
-  const code = await runAttached("npm", ["audit"], { cwd: root });
+export async function npmAudit(): Promise<void> {
+  const code = await runAttached("npm", ["audit"]);
   if (code !== 0) {
     throw new Error("npm audit reported problems");
   }

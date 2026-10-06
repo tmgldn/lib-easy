@@ -2,10 +2,6 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-/**
- * Resolves an executable shipped by one of lib-easy's own dependencies
- * (typescript, biome), whether or not it was hoisted to the top level.
- */
 function dependencyBin(packageName: string, relativeBinPath: string): string {
   const require = createRequire(import.meta.url);
   const manifestPath = require.resolve(`${packageName}/package.json`);

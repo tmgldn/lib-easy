@@ -1,16 +1,15 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { buildProject } from "../build/build.ts";
 import { runChecks } from "../check/checks.ts";
 import { formatProblems, parseCommitMessage } from "../commit/commit.ts";
-import { runPreCommit } from "../preCommit/preCommit.ts";
 import { runRelease } from "../release/release.ts";
 import { applyContract } from "../sync/apply.ts";
 import { configFindings } from "../sync/findings.ts";
 import { errorMessage } from "../util/out.ts";
 import { version } from "../util/self.ts";
-import { runAttached } from "../util/spawn.ts";
+import { capture, runAttached } from "../util/spawn.ts";
 
 type CommandFn = (argv: string[]) => number | Promise<number>;
 
@@ -25,18 +24,18 @@ commands:
 
 export async function prePublish(): Promise<number> {
   console.log("prePublish: running the full check first");
-  const code = await runChecks(process.cwd());
+  const code = await runChecks();
   if (code !== 0) {
     console.log("prePublish: refused, check failed");
     return 1;
   }
-  return runRelease(process.cwd());
+  return runRelease();
 }
 
 const commands: Record<string, CommandFn> = {
   build: async () => {
     try {
-      const result = await buildProject(process.cwd());
+      const result = await buildProject();
       console.log(`build: compiled to ${result.outDir}/`);
       for (const bin of result.bins) {
         console.log(`build: bin ${bin} is executable`);
@@ -65,46 +64,77 @@ const commands: Record<string, CommandFn> = {
     return code ?? 0;
   },
   sync: async () => {
-    const root = process.cwd();
-    if (!existsSync(join(root, ".git"))) {
-      const code = await runAttached("git", ["init", "-b", "main"], { cwd: root });
+    if (!existsSync(resolve(".git"))) {
+      const code = await runAttached("git", ["init", "-b", "main"]);
       if (code === 0) {
         console.log("created  git repository on branch main");
       }
     }
-    if (existsSync(join(root, "package.json"))) {
+    if (existsSync(resolve("package.json"))) {
       console.log("sync: running npm install");
-      await runAttached("npm", ["install"], { cwd: root });
+      await runAttached("npm", ["install"]);
     }
-    const { outcomes, rangeChanged } = await applyContract(root);
+    const { outcomes, rangeChanged } = await applyContract();
     for (const outcome of outcomes) {
       console.log(`${outcome.action}  ${outcome.target}`);
     }
-    if (rangeChanged && existsSync(join(root, "node_modules"))) {
+    if (rangeChanged && existsSync(resolve("node_modules"))) {
       console.log("sync: lib-easy dependency range updated; run `npm install` to install it");
     }
     let failed = false;
-    for (const finding of await configFindings(root)) {
+    for (const finding of await configFindings()) {
       if (!finding.ok) {
         failed = true;
         console.log(`FAIL  ${finding.name}: ${finding.message}`);
       }
     }
-    const code = await runChecks(root);
+    const code = await runChecks();
     return failed || code !== 0 ? 1 : 0;
   },
   prePublish,
   // Hidden commands
-  preCommit: () => runPreCommit(process.cwd()),
-  prePush: () => runChecks(process.cwd()),
+  preCommit: async (): Promise<number> => {
+    let getBranch = capture("git", ["branch", "--show-current"]);
+    if (getBranch.status) {
+      console.error("preCommit: failed because not on a branch");
+      return 1;
+    }
+    let currentBranch = getBranch.stdout.trim();
+
+    if (currentBranch === "master") {
+      console.log("preCommit: Renaming master to main");
+      if (
+        capture("git", ["branch", "-m", "main"]).status ||
+        capture("git", ["branch", "-u", "origin/main", "main"]).status
+      ) {
+        console.log(
+          "preCommit: Could not move master to main. Fix and run `git branch -m master main && git branch -u origin/main main`",
+        );
+        return 1;
+      }
+      console.log("preCommit: Successfully renamed to main, Git host may need to be reconfigured");
+    }
+
+    getBranch = capture("git", ["branch", "--show-current"]);
+    if (getBranch.status) {
+      return 1;
+    }
+    currentBranch = getBranch.stdout.trim();
+
+    if (currentBranch === "main") {
+      return await runChecks();
+    }
+    console.log("preCommit: Not on main, skipping checks");
+    return 0;
+  },
+  prePush: runChecks,
   commitMsg: async (argv: string[]): Promise<number> => {
-    const root = process.cwd();
     const [messageFile] = argv;
     if (messageFile === undefined) {
       console.error("commitMsg: needs the message file path");
       return 1;
     }
-    const message = await readFile(resolve(root, messageFile), "utf8");
+    const message = await readFile(resolve(messageFile), "utf8");
     const { commit, problems } = parseCommitMessage(message);
     if (commit === null || problems.length > 0) {
       console.error("commitMsg: rejected");

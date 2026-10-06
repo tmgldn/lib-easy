@@ -1,16 +1,6 @@
-/**
- * The release flow behind `lib-easy prePublish`: preconditions (main, clean,
- * remote configured, level with remote), package.json sanity checks,
- * `npm audit`, semantic-release style version inference from the npm registry
- * (with an ownership check when the name is already published) and
- * conventional commits, an interactive confirmation, then version bump,
- * changelog, clean reinstall, build, checkBuild, license banners, commit,
- * tag and push. `npm publish` is left to the user.
- */
-
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { writeChangelogSection } from "../changelog/changelog.ts";
 import { configFindings, type PackageJsonLike } from "../sync/findings.ts";
 import { readJson, writeJson } from "../util/json.ts";
@@ -20,21 +10,19 @@ import { type GitStatus, readGitStatus } from "./git.ts";
 import { confirmPlan, inferPlan, type ReleasePlan } from "./plan.ts";
 import { npmAudit } from "./registry.ts";
 
-/** A release mutation: either reports an exit code, or just completes. */
 type ReleaseStepAction = () => Promise<number | null> | Promise<void>;
 
-async function writePackageJsonVersion(root: string, next: string): Promise<void> {
-  const path = join(root, "package.json");
+async function writePackageJsonVersion(next: string): Promise<void> {
+  const path = resolve("package.json");
   const pkg = await readJson<PackageJsonLike & Record<string, unknown>>(path);
   pkg.version = next;
   await writeJson(path, pkg);
 }
 
-/** The git-state preconditions; an exit code when one fails, else null. */
-async function gitGate(root: string): Promise<number | null> {
+async function gitGate(): Promise<number | null> {
   let status: GitStatus;
   try {
-    status = readGitStatus(root);
+    status = readGitStatus();
   } catch (error) {
     console.log(`release: ${error instanceof Error ? error.message : "git failed"}`);
     return 1;
@@ -62,7 +50,7 @@ async function gitGate(root: string): Promise<number | null> {
     return 1;
   }
   console.log("release: fetching remotes");
-  const fetch = await runAttached("git", ["fetch", "--all", "--prune"], { cwd: root });
+  const fetch = await runAttached("git", ["fetch", "--all", "--prune"]);
   if (fetch !== 0) {
     console.log("release: git fetch failed");
     return 1;
@@ -70,10 +58,9 @@ async function gitGate(root: string): Promise<number | null> {
   return null;
 }
 
-/** The config findings and npm audit; an exit code when one fails, else null. */
-async function configGate(root: string): Promise<number | null> {
+async function configGate(): Promise<number | null> {
   // Config findings, the same checks lib-easy sync reports.
-  const failures = (await configFindings(root)).filter((finding) => !finding.ok);
+  const failures = (await configFindings()).filter((finding) => !finding.ok);
   if (failures.length > 0) {
     for (const finding of failures) {
       console.log(`release: ${finding.name}: ${finding.message}`);
@@ -84,7 +71,7 @@ async function configGate(root: string): Promise<number | null> {
   // npm audit.
   console.log("release: running npm audit");
   try {
-    await npmAudit(root);
+    await npmAudit();
   } catch (error) {
     console.log(`release: ${error instanceof Error ? error.message : "npm audit failed"}`);
     return 1;
@@ -92,67 +79,59 @@ async function configGate(root: string): Promise<number | null> {
   return null;
 }
 
-/** Everything the release steps run against. */
 interface ReleaseRun {
-  root: string;
   pkg: PackageJsonLike;
   plan: ReleasePlan;
 }
 
-/** The ordered release steps, from the version bump to the pushed tag. */
 function releaseSteps(run: ReleaseRun): [description: string, action: ReleaseStepAction][] {
-  const { root, pkg, plan } = run;
-  const npm = (args: readonly string[]): Promise<number | null> =>
-    runAttached("npm", args, { cwd: root });
+  const { pkg, plan } = run;
+  const npm = (args: readonly string[]): Promise<number | null> => runAttached("npm", args);
   return [
-    ["update the version in package.json", () => writePackageJsonVersion(root, plan.next)],
-    [
-      "add the release section to CHANGELOG.md",
-      () => writeChangelogSection(root, `## v${plan.next}`),
-    ],
+    ["update the version in package.json", () => writePackageJsonVersion(plan.next)],
+    ["add the release section to CHANGELOG.md", () => writeChangelogSection(`## v${plan.next}`)],
     [
       "reinstall dependencies from scratch",
       async () => {
-        await rm(join(root, "node_modules"), { recursive: true, force: true });
+        await rm(resolve("node_modules"), { recursive: true, force: true });
         return npm(["install", "--engine-strict"]);
       },
     ],
     ["run the build", () => npm(["run", "build"])],
     ["run checkBuild", () => npm(["run", "checkBuild"])],
     [
-      "inject license banners into the build output",
+      "inject licence banners into the build output",
       async () => {
-        await injectBanners(root, pkg);
+        await injectBanners(pkg);
       },
     ],
     [
       "commit the release",
       async () => {
-        const code = await runAttached("git", ["add", "-A"], { cwd: root });
+        const code = await runAttached("git", ["add", "-A"]);
         if (code !== 0) {
           return code;
         }
-        return runAttached("git", ["commit", "-m", `ci: release v${plan.next}`], { cwd: root });
+        return runAttached("git", ["commit", "-m", `ci: release v${plan.next}`]);
       },
     ],
     [
       `tag v${plan.next}`,
-      () => runAttached("git", ["tag", "-a", `v${plan.next}`, "-m", plan.next], { cwd: root }),
+      () => runAttached("git", ["tag", "-a", `v${plan.next}`, "-m", plan.next]),
     ],
     [
       "push commits and tag",
       async () => {
-        const code = await runAttached("git", ["push"], { cwd: root });
+        const code = await runAttached("git", ["push"]);
         if (code !== 0) {
           return code;
         }
-        return runAttached("git", ["push", "origin", `v${plan.next}`], { cwd: root });
+        return runAttached("git", ["push", "origin", `v${plan.next}`]);
       },
     ],
   ];
 }
 
-/** Runs one step; 1 when it failed, 0 when it completed. */
 async function runStep(description: string, action: ReleaseStepAction): Promise<number> {
   const code = await action();
   if (typeof code === "number" && code !== 0) {
@@ -162,12 +141,6 @@ async function runStep(description: string, action: ReleaseStepAction): Promise<
   return 0;
 }
 
-/**
- * Runs the steps in order, stopping at the first failure. Past the
- * confirmation a kill would leave the release half-done, so signals are
- * ignored while the steps run; the handlers are removed again so scripted
- * calls in one process do not accumulate listeners.
- */
 async function runSteps(
   steps: [description: string, action: ReleaseStepAction][],
 ): Promise<number> {
@@ -190,7 +163,6 @@ async function runSteps(
   return 0;
 }
 
-/** The closing messages: the GitHub release link and how to publish. */
 function finishRelease(pkg: PackageJsonLike, plan: ReleasePlan): number {
   console.log("release: run npm publish when ready");
 
@@ -208,21 +180,20 @@ function finishRelease(pkg: PackageJsonLike, plan: ReleasePlan): number {
   return 0;
 }
 
-/** Plans and executes the release; returns a process exit code. */
-export async function runRelease(root: string): Promise<number> {
+export async function runRelease(): Promise<number> {
   // Preconditions.
-  if (!existsSync(join(root, "package.json"))) {
+  if (!existsSync(resolve("package.json"))) {
     console.log("release: must be run from a package root (package.json not found)");
     return 1;
   }
-  const pkg = await readJson<PackageJsonLike>(join(root, "package.json"));
+  const pkg = await readJson<PackageJsonLike>(resolve("package.json"));
 
-  const blocked = (await gitGate(root)) ?? (await configGate(root));
+  const blocked = (await gitGate()) ?? (await configGate());
   if (blocked !== null) {
     return blocked;
   }
 
-  const plan = await inferPlan(root, pkg);
+  const plan = await inferPlan(pkg);
   if (typeof plan === "number") {
     return plan;
   }
@@ -230,7 +201,7 @@ export async function runRelease(root: string): Promise<number> {
   if (declined !== null) {
     return declined;
   }
-  const run: ReleaseRun = { root, pkg, plan };
+  const run: ReleaseRun = { pkg, plan };
   if ((await runSteps(releaseSteps(run))) !== 0) {
     return 1;
   }

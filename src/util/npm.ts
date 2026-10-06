@@ -1,9 +1,3 @@
-/**
- * Pure npm manifest validation, no filesystem: the package-name rules and
- * the node-version range arithmetic, both shared by the config findings
- * and the release flow.
- */
-
 import { builtinModules } from "node:module";
 
 export interface NameValidation {
@@ -11,7 +5,6 @@ export interface NameValidation {
   errors: string[];
 }
 
-/** The longest package name npm accepts. */
 const MAX_NAME_LENGTH = 214;
 
 const BUILTINS = new Set(builtinModules);
@@ -54,7 +47,6 @@ function validatePart(part: string, kind: "package" | "scope"): string[] {
   return errors;
 }
 
-/** Validates an npm package name, scoped (`@scope/name`) or unscoped. */
 export function validateNpmName(name: string): NameValidation {
   const parts = name.split("/");
   if (parts.length > 2) {
@@ -77,11 +69,6 @@ export function validateNpmName(name: string): NameValidation {
 
 const WHITESPACE_SPLIT = /\s+/;
 
-/**
- * Whether a node version satisfies an npm range. Supports the comparator
- * forms a manifest realistically carries — exact, `>=`, `>`, `<=`, `<`, `^`,
- * `~` and `x` wildcards — space-separated as AND bounds.
- */
 export function nodeSatisfiesRange(nodeVersion: string, range: string): boolean {
   return range
     .split(WHITESPACE_SPLIT)
@@ -109,7 +96,6 @@ function boundParts(match: RegExpExecArray): [number | null, number | null, numb
   }) as [number | null, number | null, number | null];
 }
 
-/** Compares node against target at the positions the target pins. */
 function compareBound(
   node: [number, number, number],
   target: [number | null, number | null, number | null],

@@ -1,18 +1,10 @@
-/**
- * The lib-easy contract: the desired end state of a project, derived from the
- * running lib-easy itself. Sync diffs a project against this state; there is
- * no version ledger, so the same computation serves a fresh project and an
- * upgraded one alike.
- */
-
 import { type Dirent, existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { jsonText } from "../util/json.ts";
 import { version } from "../util/self.ts";
 import { capture } from "../util/spawn.ts";
 
-/** Git hooks lib-easy owns, wired through `core.hooksPath`. */
 export const HOOK_NAMES = ["pre-commit", "commit-msg", "pre-push"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
@@ -23,7 +15,6 @@ const HOOK_COMMANDS: Record<HookName, string> = {
   "pre-push": "prePush",
 };
 
-/** The generated launcher a git hook runs: it dispatches into the installed lib-easy. */
 export function hookLauncher(name: HookName): string {
   return `#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
@@ -52,16 +43,11 @@ process.exit(result.status ?? 1);
 `;
 }
 
-/**
- * The directory git looks in for hooks, project-relative: `core.hooksPath`
- * when configured, the `.git/hooks` default otherwise. Null when the
- * directory is not inside a git repository.
- */
-export function hooksDir(root: string): string | null {
-  if (!existsSync(join(root, ".git"))) {
+export function hooksDir(): string | null {
+  if (!existsSync(resolve(".git"))) {
     return null;
   }
-  const configured = capture("git", ["config", "core.hooksPath"], { cwd: root });
+  const configured = capture("git", ["config", "core.hooksPath"]);
   const trimmed = configured.stdout.trim();
   if (configured.status !== 0 || trimmed === "") {
     return ".git/hooks";
@@ -69,7 +55,6 @@ export function hooksDir(root: string): string | null {
   return trimmed;
 }
 
-/** The tsconfig a consumer project extends the shared lib-easy base with. */
 export function tsconfigJson(): string {
   return `{
   "extends": "lib-easy/tsconfig.json",
@@ -78,7 +63,6 @@ export function tsconfigJson(): string {
 `;
 }
 
-/** The biome config a consumer project extends the shared lib-easy base with. */
 export function biomeJson(): string {
   return `{
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
@@ -90,7 +74,6 @@ export function biomeJson(): string {
 `;
 }
 
-/** A minimal .gitignore: the tool output a lib-easy project must not commit. */
 export function gitignoreText(): string {
   return `node_modules/
 dist/
@@ -99,15 +82,8 @@ coverage/
 `;
 }
 
-/**
- * The checkBuild a fresh project starts from: a single test of the boilerplate
- * package through its one entrypoint, used as both cli and api, run against
- * the build output. It is the template default, not the project's own check —
- * each lib replaces it.
- */
 export const DEFAULT_CHECK_BUILD = "node --test dist/src/index.test.js";
 
-/** The package.json scripts lib-easy seeds; user-owned, so never overwritten. */
 export const SEEDED_SCRIPTS: Record<string, string> = {
   dev: "lib-easy dev",
   coverage: "lib-easy coverage",
@@ -117,53 +93,32 @@ export const SEEDED_SCRIPTS: Record<string, string> = {
   prepublishOnly: "lib-easy prePublish",
 };
 
-/**
- * The exports lib-easy seeds: the package root through its single entrypoint.
- * User-owned, so never overwritten.
- */
 export const SEEDED_EXPORTS: Record<string, string> = {
   ".": "./dist/src/index.js",
 };
 
 const scopedPackagePrefix = /^@[^/]+\//;
 
-/**
- * The bin lib-easy seeds: the package's single entrypoint, compiled, named
- * after the package. The source seed carries the shebang, so the build
- * output runs as-is. User-owned, so never overwritten.
- */
 export function seededBin(name: string): Record<string, string> {
   return { [name.replace(scopedPackagePrefix, "")]: "./dist/src/index.js" };
 }
 
-/** The lifecycle scripts lib-easy is allowed to run in a consumer project. */
 export const ALLOWED_SCRIPTS: Record<string, string> = {
   "lib-easy": "*",
 };
 
-/** The oldest node a lib-easy project supports. */
 export const ENGINES_NODE = ">=20.1.0";
 
-/** The devDependency range that tracks the running lib-easy version. */
 export function libEasyRange(): string {
   return `^${version()}`;
 }
 
-/** A boilerplate file sync seeds into a pristine slot. */
 export interface SeedFile {
   /** Project-relative path. */
   path: string;
   content: string;
 }
 
-/**
- * The hello-world src slot, seeded only when `src/` has no .ts files at all.
- * The single entrypoint follows the pattern of lib-easy's own `src/cli/run.ts`:
- * the same file is both the api (it exports `greet` and `run`) and the cli
- * (its shebang makes the compiled file a bin, and the `import.meta.main`
- * block runs it directly in development). The seeded `exports` and `bin`
- * point at its compiled output.
- */
 export const SRC_SEEDS: SeedFile[] = [
   {
     path: "src/index.ts",
@@ -172,7 +127,6 @@ export function greet(name: string): string {
   return \`hello, \${name}\`;
 }
 
-/** CLI entrypoint: prints the greeting; returns a process exit code. */
 export function run(_args: string[]): Promise<number> {
   process.stdout.write(\`\${greet("world")}\\n\`);
   return Promise.resolve(0);
@@ -206,14 +160,12 @@ test("the boilerplate package works from both cli and api", async () => {
   },
 ];
 
-/** A fresh package.json: only what the toolchain needs to run its own scripts. */
 export function newPackageJson(name: string): string {
   return jsonText({ name, type: "module", version: "0.1.0" });
 }
 
-/** The name in package.json, or null when there is no readable manifest name. */
-function manifestName(root: string): string | null {
-  const manifestPath = join(root, "package.json");
+function manifestName(): string | null {
+  const manifestPath = resolve("package.json");
   if (!existsSync(manifestPath)) {
     return null;
   }
@@ -225,12 +177,10 @@ function manifestName(root: string): string | null {
   }
 }
 
-/** The package name of the project at root: the manifest name, else the directory name. */
-export function packageName(root: string): string {
-  return manifestName(root) ?? basename(root);
+export function packageName(): string {
+  return manifestName() ?? basename(process.cwd());
 }
 
-/** Lists a directory, empty when it does not exist. */
 async function listDir(path: string): Promise<Dirent[]> {
   try {
     return await readdir(path, { withFileTypes: true });
@@ -239,30 +189,20 @@ async function listDir(path: string): Promise<Dirent[]> {
   }
 }
 
-/**
- * True when the directory holds no .ts file at any depth. A missing directory
- * counts as pristine: the slot is free to seed.
- */
-export async function hasNoTs(root: string, dir: string): Promise<boolean> {
-  const entries = await listDir(join(root, dir));
+export async function hasNoTs(dir: string): Promise<boolean> {
+  const entries = await listDir(resolve(dir));
   if (entries.some((entry) => !entry.isDirectory() && entry.name.endsWith(".ts"))) {
     return false;
   }
   const subdirs = entries.filter((entry) => entry.isDirectory());
-  const nested = await Promise.all(subdirs.map((entry) => hasNoTs(root, join(dir, entry.name))));
+  const nested = await Promise.all(subdirs.map((entry) => hasNoTs(join(dir, entry.name))));
   return nested.every((pristine) => pristine);
 }
 
-/**
- * The entrypoint invariant: a top-level `cli/*.ts` or any .ts file under
- * `src/`. A project with no entrypoint and non-pristine slots has been
- * restructured away from the contract; with pristine slots it is just an
- * unstarted seed.
- */
-export async function entrypointExists(root: string): Promise<boolean> {
-  if (!(await hasNoTs(root, "src"))) {
+export async function entrypointExists(): Promise<boolean> {
+  if (!(await hasNoTs("src"))) {
     return true;
   }
-  const cliEntries = await listDir(join(root, "cli"));
+  const cliEntries = await listDir(resolve("cli"));
   return cliEntries.some((entry) => entry.isFile() && entry.name.endsWith(".ts"));
 }

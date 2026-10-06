@@ -1,12 +1,6 @@
-/**
- * The license banner: the comment pub-time injects into built entrypoints
- * and bins, so published files carry their licence even when separated from
- * the repository.
- */
-
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import type { PackageJsonLike } from "../sync/findings.ts";
 
 function authorString(author: PackageJsonLike["author"]): string {
@@ -25,19 +19,17 @@ function authorString(author: PackageJsonLike["author"]): string {
     .join(" ");
 }
 
-/** The license banner comment pub-time injects into built entrypoints. */
 function bannerComment(pkg: PackageJsonLike): string {
   const parts = [
     pkg.name ?? "",
     authorString(pkg.author),
-    pkg.license === undefined ? "" : `@license ${pkg.license}`,
+    pkg.licence === undefined ? "" : `@licence ${pkg.licence}`,
   ];
   return `/**! ${parts.filter((part) => part !== "").join(" | ")} */`;
 }
 
-/** Injects the banner into one built file when it is missing; true when written. */
-async function injectBanner(root: string, relative: string, banner: string): Promise<boolean> {
-  const path = join(root, relative.startsWith("./") ? relative.slice(2) : relative);
+async function injectBanner(relative: string, banner: string): Promise<boolean> {
+  const path = resolve(relative.startsWith("./") ? relative.slice(2) : relative);
   if (!existsSync(path)) {
     return false;
   }
@@ -55,8 +47,7 @@ async function injectBanner(root: string, relative: string, banner: string): Pro
   return true;
 }
 
-/** Prepends the license banner to the built entrypoints and bins. */
-export async function injectBanners(root: string, pkg: PackageJsonLike): Promise<string[]> {
+export async function injectBanners(pkg: PackageJsonLike): Promise<string[]> {
   const banner = bannerComment(pkg);
   const targets = new Set<string>();
   const mainExport = (pkg.exports as Record<string, unknown> | undefined)?.["."];
@@ -70,7 +61,7 @@ export async function injectBanners(root: string, pkg: PackageJsonLike): Promise
   }
   const injected = await Promise.all(
     [...targets].map(async (relative) =>
-      (await injectBanner(root, relative, banner)) ? relative : null,
+      (await injectBanner(relative, banner)) ? relative : null,
     ),
   );
   return injected.filter((relative): relative is string => relative !== null);

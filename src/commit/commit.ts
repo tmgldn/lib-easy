@@ -1,18 +1,3 @@
-/**
- * The one conventional-commit grammar, pure string work. The header follows
- * the strict rule set (a fixed list of valid types, noun-only scopes, a
- * single space after the colon, an empty line after the header); the body
- * and footers follow Conventional Commits 1.0.0. `parseCommitMessage`
- * returns the parsed commit plus positioned problems in a single pass: the
- * commitMsg hook renders the problems, the release flow classifies the
- * commit, and the changelog renders its entries from this one source.
- *
- * Footers are the last paragraph of the message. A footer line is
- * `<token>: <value>` or `<token> #<value>`; a token uses dashes instead of
- * spaces, except for the special `BREAKING CHANGE` token. A footer-like line
- * inside a body paragraph stays body text.
- */
-
 interface CommitFooter {
   token: string;
   value: string;
@@ -52,9 +37,7 @@ const VALID_TYPES_SET = new Set<string>(VALID_COMMIT_TYPES);
 const VALID_TYPES_HELP = VALID_COMMIT_TYPES.join(" ");
 
 const LOOSE_HEADER_PATTERN = /^([a-zA-Z0-9]+)(?:\(([^()]*)\))?(!?):(.*)$/;
-/** A scope is word-like: letters (digits allowed after the first letter) joined by space/_/'/- separators. */
 const NOUN_PATTERN = /^\p{L}[\p{L}\p{N}]*([ _'-]\p{L}[\p{L}\p{N}]*)*$/u;
-/** Footer token: dashes instead of spaces, or the special BREAKING CHANGE forms. */
 const FOOTER_START_PATTERN = /^(BREAKING CHANGE|BREAKING-CHANGE|[a-zA-Z0-9-]+)(: | #)(.*)$/;
 const LEADING_SPACES = /^ +/;
 const CRLF = /\r\n/g;
@@ -72,7 +55,6 @@ interface HeaderPieces {
   description: string;
 }
 
-/** The problem with an invalid commit type, or null when the type is valid. */
 function typeProblem(type: string): CommitProblem[] | null {
   if (VALID_TYPES_SET.has(type)) {
     return null;
@@ -85,7 +67,6 @@ function typeProblem(type: string): CommitProblem[] | null {
   );
 }
 
-/** The problem with the scope in parentheses, or null when it is valid or absent. */
 function scopeProblem(type: string, rawScope: string | undefined): CommitProblem[] | null {
   if (rawScope === undefined) {
     return null;
@@ -104,7 +85,6 @@ function scopeProblem(type: string, rawScope: string | undefined): CommitProblem
   return null;
 }
 
-/** The problem with the text after the colon, or null when it is valid. */
 function afterColonProblem(header: string, afterColon: string): CommitProblem[] | null {
   if (afterColon === "") {
     return problem(
@@ -134,7 +114,6 @@ function afterColonProblem(header: string, afterColon: string): CommitProblem[] 
   return null;
 }
 
-/** Reads the header under the strict rule set, with positioned problems. */
 function readHeader(header: string): { pieces: HeaderPieces | null; problems: CommitProblem[] } {
   const loose = LOOSE_HEADER_PATTERN.exec(header);
   if (loose === null) {
@@ -189,12 +168,6 @@ function matchesFooterStart(line: string): CommitFooter | null {
   return { token, value: rest };
 }
 
-/**
- * Splits the message below the header into its footers and body lines: the
- * last paragraph is the footer block when its first line looks like a footer,
- * and a footer-like line inside a body paragraph stays body text. Multi-line
- * footer values keep their lines joined into the one footer they continue.
- */
 function readFooters(rest: string[]): { footers: CommitFooter[]; bodyLines: string[] } {
   // The last paragraph is the footer block when its first line looks like a footer.
   let lastParagraphStart = rest.length;
@@ -225,11 +198,6 @@ function readFooters(rest: string[]): { footers: CommitFooter[]; bodyLines: stri
   return { footers, bodyLines };
 }
 
-/**
- * Parses a full commit message under the strict rule set. Invalid messages
- * answer with a null commit and positioned problems; valid ones with a
- * parsed commit and no problems.
- */
 export function parseCommitMessage(message: string): {
   commit: ParsedCommit | null;
   problems: CommitProblem[];
@@ -273,7 +241,6 @@ export function parseCommitMessage(message: string): {
   };
 }
 
-/** Renders problems as human-readable `line:col message` lines. */
 export function formatProblems(problems: CommitProblem[]): string {
   return problems.map((item) => `${item.line + 1}:${item.colStart + 1} ${item.message}`).join("\n");
 }

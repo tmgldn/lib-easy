@@ -1,15 +1,5 @@
-/**
- * The config checks, in one home so `lib-easy sync` and the release flow call
- * the same functions: the npm name, the package.json shape, the README, the
- * engines range against the running node, the checkBuild tripwire, the
- * configs extending the shared lib-easy bases, the licence file, the git
- * hooks and the entrypoint invariant. These drift slowly. The moment-in-time
- * state checks (clean tree, branch, upstream, npm login) stay in the release
- * flow: a clean tree at sync time says nothing about publish time.
- */
-
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { type JsonFile, readJsonFile, readTextIfExists } from "../util/json.ts";
 import { nodeSatisfiesRange, validateNpmName } from "../util/npm.ts";
 import {
@@ -24,7 +14,7 @@ export interface PackageJsonLike {
   name?: string;
   version?: string;
   description?: string;
-  license?: string;
+  licence?: string;
   homepage?: string;
   files?: string[];
   keywords?: string[];
@@ -32,6 +22,7 @@ export interface PackageJsonLike {
   scripts?: Record<string, string>;
   author?: string | { name?: string; email?: string; url?: string };
   exports?: unknown;
+  license?: string;
   bin?: Record<string, string>;
 }
 
@@ -39,13 +30,10 @@ interface SanityResult {
   errors: string[];
 }
 
-/** A README must have at least this many characters to count as real. */
 const MIN_README_LENGTH = 800;
 
-/** The minimum number of keywords for discoverability. */
 const MIN_KEYWORDS = 7;
 
-/** A description must have at least this many characters to count as real. */
 const MIN_DESCRIPTION_LENGTH = 10;
 
 function fieldErrors(pkg: PackageJsonLike, readme: string | null): string[] {
@@ -56,8 +44,8 @@ function fieldErrors(pkg: PackageJsonLike, readme: string | null): string[] {
   if (pkg.files === undefined) {
     errors.push("package.json should include a files array");
   }
-  if (pkg.license === undefined) {
-    errors.push("package.json needs a licence");
+  if (pkg.licence === undefined || pkg.license === undefined) {
+    errors.push("package.json needs a licence/license");
   }
   if (pkg.homepage === undefined) {
     errors.push("package.json should have a homepage pointed to the git repo");
@@ -121,12 +109,7 @@ function configMessage(file: string, expected: string, json: JsonFile, ok: boole
   return ok ? `${file} extends ${expected}` : `${file} must extend "${expected}"`;
 }
 
-function selfMessage(file: string): string {
-  return `this is the lib-easy package itself; ${file} is the shared base`;
-}
-
-/** The checkBuild finding: present, project-specific, neither tripwire nor template default. */
-function checkBuildFinding(root: string, pkg: PackageJsonLike): Finding {
+function checkBuildFinding(pkg: PackageJsonLike): Finding {
   const checkBuild = pkg.scripts?.checkBuild;
   if (checkBuild === undefined) {
     return {
@@ -142,7 +125,7 @@ function checkBuildFinding(root: string, pkg: PackageJsonLike): Finding {
       message: 'checkBuild is still the "exit 1" tripwire; implement a project-specific check',
     };
   }
-  if (checkBuild === DEFAULT_CHECK_BUILD && !existsSync(join(root, "src", "index.test.ts"))) {
+  if (checkBuild === DEFAULT_CHECK_BUILD && !existsSync(resolve("src", "index.test.ts"))) {
     return {
       name: "checkBuild",
       ok: false,
@@ -153,8 +136,7 @@ function checkBuildFinding(root: string, pkg: PackageJsonLike): Finding {
   return { name: "checkBuild", ok: true, message: `checkBuild runs "${checkBuild}"` };
 }
 
-/** The findings from the manifest itself: shape, name, engines and checkBuild. */
-function manifestFindings(root: string, pkg: PackageJsonLike, readme: string | null): Finding[] {
+function manifestFindings(pkg: PackageJsonLike, readme: string | null): Finding[] {
   const findings: Finding[] = [];
   for (const error of sanityCheckPackageJson(pkg, readme).errors) {
     findings.push({ name: "package.json", ok: false, message: error });
@@ -177,11 +159,10 @@ function manifestFindings(root: string, pkg: PackageJsonLike, readme: string | n
       message: `"${engines}" excludes the running node ${process.versions.node}`,
     });
   }
-  findings.push(checkBuildFinding(root, pkg));
+  findings.push(checkBuildFinding(pkg));
   return findings;
 }
 
-/** The finding for the biome config extending the shared lib-easy base. */
 function biomeFinding(biome: JsonFile): Finding {
   const ok =
     biome.state === "value" &&
@@ -193,7 +174,6 @@ function biomeFinding(biome: JsonFile): Finding {
   };
 }
 
-/** The finding for the tsconfig extending the shared lib-easy base. */
 function tsconfigFinding(tsconfig: JsonFile): Finding {
   const ok =
     tsconfig.state === "value" &&
@@ -205,19 +185,20 @@ function tsconfigFinding(tsconfig: JsonFile): Finding {
   };
 }
 
-/** The licence finding: a LICENCE file, except for lib-easy itself. */
-function licenceFinding(root: string): Finding {
-  const licence = existsSync(join(root, "LICENCE")) || existsSync(join(root, "LICENSE"));
+function licenceFinding(): Finding {
+  const hasLicence =
+    existsSync(resolve("LICENCE")) ||
+    existsSync(resolve("LICENCE.txt")) ||
+    existsSync(resolve("LICENCE.md"));
   let message = "LICENCE file present";
-  if (!licence) {
+  if (!hasLicence) {
     message = "project should contain a LICENCE file";
   }
-  return { name: "licence", ok: licence, message };
+  return { name: "licence", ok: hasLicence, message };
 }
 
-/** The git hooks finding: every lib-easy hook installed in the hooks directory. */
-function hooksFinding(root: string): Finding {
-  const dir = hooksDir(root);
+function hooksFinding(): Finding {
+  const dir = hooksDir();
   if (dir === null) {
     return {
       name: "git hooks",
@@ -225,7 +206,7 @@ function hooksFinding(root: string): Finding {
       message: "no git repository, git hooks not installed",
     };
   }
-  const installed = HOOK_NAMES.every((name) => existsSync(join(root, dir, name)));
+  const installed = HOOK_NAMES.every((name) => existsSync(resolve(dir, name)));
   let message = "git hooks are installed";
   if (!installed) {
     message = "git hooks are not installed";
@@ -233,16 +214,12 @@ function hooksFinding(root: string): Finding {
   return { name: "git hooks", ok: installed, message };
 }
 
-/**
- * The entrypoint invariant. Pristine slots are the unstarted case: sync
- * seeds the boilerplate instead, so they are not a finding.
- */
-async function entrypointFinding(root: string): Promise<Finding[]> {
-  if (await entrypointExists(root)) {
+async function entrypointFinding(): Promise<Finding[]> {
+  if (await entrypointExists()) {
     return [];
   }
-  const srcPristine = await hasNoTs(root, "src");
-  const cliPristine = await hasNoTs(root, "cli");
+  const srcPristine = await hasNoTs("src");
+  const cliPristine = await hasNoTs("cli");
   if (srcPristine && cliPristine) {
     return [];
   }
@@ -256,30 +233,25 @@ async function entrypointFinding(root: string): Promise<Finding[]> {
   ];
 }
 
-/**
- * Every slow-moving config finding for the project at root. An absent
- * README or LICENCE is a finding, not a regeneration: prose the user
- * removed stays removed.
- */
-export async function configFindings(root: string): Promise<Finding[]> {
+export async function configFindings(): Promise<Finding[]> {
   const findings: Finding[] = [];
-  const manifest = await readJsonFile(join(root, "package.json"));
+  const manifest = await readJsonFile(resolve("package.json"));
   const pkg = manifest.state === "value" ? (manifest.value as PackageJsonLike) : null;
-  const readme = await readTextIfExists(join(root, "README.md"));
+  const readme = await readTextIfExists(resolve("README.md"));
 
   if (manifest.state === "missing") {
     findings.push({ name: "package.json", ok: false, message: "package.json is missing" });
   } else if (manifest.state === "invalid") {
     findings.push({ name: "package.json", ok: false, message: "package.json is not valid JSON" });
   } else if (pkg !== null) {
-    findings.push(...manifestFindings(root, pkg, readme));
+    findings.push(...manifestFindings(pkg, readme));
   }
 
-  findings.push(biomeFinding(await readJsonFile(join(root, "biome.json"))));
-  findings.push(tsconfigFinding(await readJsonFile(join(root, "tsconfig.json"))));
-  findings.push(licenceFinding(root));
-  findings.push(hooksFinding(root));
-  findings.push(...(await entrypointFinding(root)));
+  findings.push(biomeFinding(await readJsonFile(resolve("biome.json"))));
+  findings.push(tsconfigFinding(await readJsonFile(resolve("tsconfig.json"))));
+  findings.push(licenceFinding());
+  findings.push(hooksFinding());
+  findings.push(...(await entrypointFinding()));
 
   return findings;
 }

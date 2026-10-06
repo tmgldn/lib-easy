@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { type ParsedCommit, parseCommitMessage } from "../commit/commit.ts";
 import { commitsSinceLastTag } from "../release/conventional.ts";
 
@@ -15,7 +15,6 @@ interface ChangelogInput {
   entries: ChangelogEntry[];
 }
 
-/** The changelog entry a commit message yields, or null when it is not conventional. */
 function entryOf(message: string): ChangelogEntry | null {
   const { commit, problems } = parseCommitMessage(message);
   // Non-conventional commits (e.g. merges) are skipped, not fatal.
@@ -32,9 +31,8 @@ function entryOf(message: string): ChangelogEntry | null {
   return { commit, breakingReason };
 }
 
-/** Collects conventional commits since the last `v#.#.#` tag. */
-function collectCommitsSinceTag(root: string): ChangelogInput {
-  const { tag, commits } = commitsSinceLastTag(root);
+function collectCommitsSinceTag(): ChangelogInput {
+  const { tag, commits } = commitsSinceLastTag();
   const entries = commits
     .map(({ message }) => entryOf(message))
     .filter((entry): entry is ChangelogEntry => entry !== null);
@@ -48,7 +46,6 @@ function scoped(commit: ParsedCommit): string {
   return `**${commit.scope}:** ${commit.description}`;
 }
 
-/** Renders the unreleased section body from conventional commits. */
 function renderChangelog(input: ChangelogInput): string {
   const features: string[] = [];
   const fixes: string[] = [];
@@ -82,7 +79,6 @@ const UNRELEASED_HEADING = "## Unreleased";
 
 const leadingBlankLines = /^\n+/;
 
-/** Composes the full CHANGELOG.md content, preserving older sections. */
 function composeChangelog(
   existing: string | null,
   section: string,
@@ -110,10 +106,9 @@ function composeChangelog(
   return `${heading}\n\n${existing}`;
 }
 
-/** Updates (or creates) the CHANGELOG.md section for the given heading. */
-export async function writeChangelogSection(root: string, heading: string): Promise<void> {
-  const input = collectCommitsSinceTag(root);
-  const changelogPath = join(root, "CHANGELOG.md");
+export async function writeChangelogSection(heading: string): Promise<void> {
+  const input = collectCommitsSinceTag();
+  const changelogPath = resolve("CHANGELOG.md");
   const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
   await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));
 }
