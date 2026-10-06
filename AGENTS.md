@@ -32,7 +32,7 @@ The layout structure is fixed.
 - `cli` contains optional cli entrypoints. `cli/index.ts` is the same as the npm name. x.ts creates an
   x binary. These entrypoint files contain only `export from` statements. A cli folder is not
   necessary for a lib: the same source file can be both the cli and the api entrypoint, the pattern
-  of `src/cli/run.ts` in this repository — export `run` for the api, start the file with the
+  of `src/run.ts` in this repository — export `run` for the api, start the file with the
   shebang, and guard a direct-run block with `import.meta.main`.
 - package.json `exports` and `bin` are the source of truth for entrypoints, not the filesystem.
   Every dist file they name is checked against its source equivalent in `src` (or `cli`); a `bin`

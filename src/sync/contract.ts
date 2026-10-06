@@ -29,7 +29,7 @@ try {
   console.error(error);
   process.exit(1);
 }
-const bin = join(libEasyRoot, "dist/src/cli/run.js");
+const bin = join(libEasyRoot, "dist/src/run.js");
 const result = spawnSync(process.execPath, [bin, "${HOOK_COMMANDS[name]}", ...process.argv.slice(2)], {
   stdio: "inherit",
 });

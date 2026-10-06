@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { buildProject } from "../build/build.ts";
-import { runChecks } from "../check/checks.ts";
-import { formatProblems, parseCommitMessage } from "../commit/commit.ts";
-import { runRelease } from "../release/release.ts";
-import { applyContract } from "../sync/apply.ts";
-import { configFindings } from "../sync/findings.ts";
-import { version } from "../util/self.ts";
-import { capture, runAttached } from "../util/spawn.ts";
+import { buildProject } from "./build/build.ts";
+import { runChecks } from "./check/checks.ts";
+import { formatProblems, parseCommitMessage } from "./commit/commit.ts";
+import { runRelease } from "./release/release.ts";
+import { applyContract } from "./sync/apply.ts";
+import { configFindings } from "./sync/findings.ts";
+import { version } from "./util/self.ts";
+import { capture, runAttached } from "./util/spawn.ts";
 
 type CommandFn = (argv: string[]) => number | Promise<number>;
 
@@ -163,7 +163,7 @@ export async function run(argv: string[]): Promise<number> {
   return await command(rest);
 }
 
-// Development entrypoint: `node src/cli/run.ts <command>` runs without a built bin.
+// Development entrypoint: `node src/run.ts <command>` runs without a built bin.
 if (import.meta.main === true) {
   run(process.argv.slice(2)).then(
     (code) => {

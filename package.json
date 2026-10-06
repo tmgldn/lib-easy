@@ -14,7 +14,7 @@
     "lib-easy": "bin/lib-easy.js"
   },
   "exports": {
-    ".": "./dist/src/cli/run.js",
+    ".": "./dist/src/run.js",
     "./package.json": "./package.json",
     "./tsconfig.json": "./tsconfig.json",
     "./biome.json": "./biome.json"
