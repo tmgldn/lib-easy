@@ -7,7 +7,6 @@ import { formatProblems, parseCommitMessage } from "../commit/commit.ts";
 import { runRelease } from "../release/release.ts";
 import { applyContract } from "../sync/apply.ts";
 import { configFindings } from "../sync/findings.ts";
-import { errorMessage } from "../util/out.ts";
 import { version } from "../util/self.ts";
 import { capture, runAttached } from "../util/spawn.ts";
 
@@ -45,7 +44,7 @@ const commands: Record<string, CommandFn> = {
       }
       return 0;
     } catch (error) {
-      console.log(`build: ${errorMessage(error)}`);
+      console.log(`build: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
   },
@@ -171,7 +170,7 @@ if (import.meta.main === true) {
       process.exitCode = code;
     },
     (error: unknown) => {
-      console.error(`lib-easy: ${errorMessage(error)}`);
+      console.error(`lib-easy: ${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;
     },
   );

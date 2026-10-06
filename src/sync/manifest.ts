@@ -1,12 +1,11 @@
 import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { readJson, writeJson } from "../util/json.ts";
 import type { EntryOutcome } from "./apply.ts";
 import {
   ALLOWED_SCRIPTS,
   ENGINES_NODE,
   libEasyRange,
-  newPackageJson,
   packageName,
   SEEDED_EXPORTS,
   SEEDED_SCRIPTS,
@@ -117,10 +116,10 @@ export async function applyManifest(outcomes: EntryOutcome[]): Promise<boolean> 
   const missing = !existsSync(manifestPath);
   let pkg: Record<string, unknown>;
   if (missing) {
-    pkg = JSON.parse(newPackageJson(packageName())) as Record<string, unknown>;
+    pkg = { name: packageName(), type: "module", version: "0.1.0" };
     outcomes.push({ action: "created", target: "package.json", reason: "missing" });
   } else {
-    pkg = await readJson<Record<string, unknown>>(manifestPath);
+    pkg = JSON.parse(await readFile(manifestPath, "utf8"));
   }
   let changed = missing;
   const seeded: [key: string, values: Record<string, string>][] = [
@@ -135,7 +134,7 @@ export async function applyManifest(outcomes: EntryOutcome[]): Promise<boolean> 
   changed = seedEngines(pkg, outcomes) || changed;
   const range = updateLibEasyRange(pkg, outcomes);
   if (changed || range.changed) {
-    await writeJson(manifestPath, pkg);
+    await writeFile(manifestPath, `${JSON.stringify(pkg, null, 2)}\n`);
   }
   return range.rangeChanged;
 }

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { readTextIfExists } from "../util/json.ts";
 import { capture } from "../util/spawn.ts";
 import {
   biomeJson,
@@ -37,7 +36,13 @@ async function writeOwnedFile(
   content: string,
   target: string,
 ): Promise<EntryOutcome> {
-  const existing = await readTextIfExists(path);
+  let existing: string | null;
+  try {
+    existing = await readFile(path, "utf8");
+  } catch {
+    existing = null;
+  }
+
   if (existing === content) {
     return { action: "kept", target };
   }

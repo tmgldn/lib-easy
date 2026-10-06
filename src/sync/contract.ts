@@ -1,7 +1,6 @@
 import { type Dirent, existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { jsonText } from "../util/json.ts";
 import { version } from "../util/self.ts";
 import { capture } from "../util/spawn.ts";
 
@@ -159,10 +158,6 @@ test("the boilerplate package works from both cli and api", async () => {
 `,
   },
 ];
-
-export function newPackageJson(name: string): string {
-  return jsonText({ name, type: "module", version: "0.1.0" });
-}
 
 function manifestName(): string | null {
   const manifestPath = resolve("package.json");

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { chmod, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { tscBin } from "../util/bins.ts";
-import { capture, tail } from "../util/spawn.ts";
+import { capture } from "../util/spawn.ts";
 
 export interface BuildResult {
   outDir: string;
@@ -58,7 +58,7 @@ export async function buildProject(): Promise<BuildResult> {
   const resolved = capture(tscBin(), ["-p", buildConfig, "--showConfig"]);
   if (resolved.status !== 0) {
     throw new Error(
-      `build failed while reading tsconfig.json:\n${tail(`${resolved.stdout}${resolved.stderr}`)}`,
+      `build failed while reading tsconfig.json:\n${`${resolved.stdout}${resolved.stderr}`}`,
     );
   }
   const config = JSON.parse(resolved.stdout) as Record<string, unknown>;
@@ -70,9 +70,7 @@ export async function buildProject(): Promise<BuildResult> {
   try {
     const compile = capture(tscBin(), ["-p", BUILD_CONFIG]);
     if (compile.status !== 0) {
-      throw new Error(
-        `build failed while running tsc:\n${tail(`${compile.stdout}${compile.stderr}`)}`,
-      );
+      throw new Error(`build failed while running tsc:\n${`${compile.stdout}${compile.stderr}`}`);
     }
   } finally {
     await rm(generated, { force: true });

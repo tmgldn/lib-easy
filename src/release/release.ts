@@ -1,9 +1,8 @@
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { writeChangelogSection } from "../changelog/changelog.ts";
 import { configFindings, type PackageJsonLike } from "../sync/findings.ts";
-import { readJson, writeJson } from "../util/json.ts";
 import { runAttached } from "../util/spawn.ts";
 import { injectBanners } from "./banner.ts";
 import { type GitStatus, readGitStatus } from "./git.ts";
@@ -13,10 +12,18 @@ import { npmAudit } from "./registry.ts";
 type ReleaseStepAction = () => Promise<number | null> | Promise<void>;
 
 async function writePackageJsonVersion(next: string): Promise<void> {
-  const path = resolve("package.json");
-  const pkg = await readJson<PackageJsonLike & Record<string, unknown>>(path);
+  let pkg: Record<string, unknown>;
+  try {
+    const data = JSON.parse(await readFile("package.json", "utf8"));
+    if (typeof data !== "object" || !data || Array.isArray(data)) {
+      throw new Error("Not valid package.json");
+    }
+    pkg = data;
+  } catch {
+    pkg = {};
+  }
   pkg.version = next;
-  await writeJson(path, pkg);
+  await writeFile("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
 async function gitGate(): Promise<number | null> {
@@ -175,24 +182,21 @@ function finishRelease(pkg: PackageJsonLike, plan: ReleasePlan): number {
   console.log(`release: v${plan.next} ready`);
   // biome-ignore lint/style/noProcessEnv: npm_command marks the re-run inside npm publish
   if (process?.env?.npm_command !== "publish") {
-    console.log("release: to publish, run `npm publish`");
+    console.log("release: this command does not actually publish, run `npm publish`");
   }
   return 0;
 }
 
 export async function runRelease(): Promise<number> {
-  // Preconditions.
   if (!existsSync(resolve("package.json"))) {
     console.log("release: must be run from a package root (package.json not found)");
     return 1;
   }
-  const pkg = await readJson<PackageJsonLike>(resolve("package.json"));
-
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
   const blocked = (await gitGate()) ?? (await configGate());
   if (blocked !== null) {
     return blocked;
   }
-
   const plan = await inferPlan(pkg);
   if (typeof plan === "number") {
     return plan;

@@ -1,8 +1,8 @@
+import type { SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { biomeBin, tscBin } from "../util/bins.ts";
-import { errorMessage } from "../util/out.ts";
-import { capture, type SpawnOptions, tail } from "../util/spawn.ts";
+import { capture } from "../util/spawn.ts";
 
 interface Check {
   name: string;
@@ -13,16 +13,13 @@ interface ToolRun {
   command: string;
   args: readonly string[];
   options?: SpawnOptions;
-  maxLines?: number;
 }
-
-const DEFAULT_MAX_LINES = 20;
 
 function runTool(label: string, run: ToolRun): void {
   const result = capture(run.command, run.args, run.options);
   if (result.status !== 0) {
     const output = `${result.stdout}${result.stderr}`.trim();
-    throw new Error(`${label} failed:\n${tail(output, run.maxLines ?? DEFAULT_MAX_LINES)}`);
+    throw new Error(`${label} failed:\n${output}`);
   }
 }
 
@@ -60,7 +57,6 @@ const testsCheck: Check = {
     runTool("tests", {
       command: process.execPath,
       args: ["--test", "src/**/*.test.ts"],
-      maxLines: 40,
     }),
 };
 
@@ -86,7 +82,7 @@ export async function runChecks(): Promise<number> {
       console.log(`PASS  ${check.name}`);
     } else {
       failed = true;
-      console.log(`FAIL  ${check.name}: ${errorMessage(error)}`);
+      console.log(`FAIL  ${check.name}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (failed) {

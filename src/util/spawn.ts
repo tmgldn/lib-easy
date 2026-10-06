@@ -1,15 +1,10 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process";
 
 export interface CapturedResult {
   status: number | null;
   stdout: string;
   stderr: string;
   error?: Error;
-}
-
-export interface SpawnOptions {
-  cwd?: string;
-  env?: Record<string, string | undefined>;
 }
 
 function childEnv(options?: SpawnOptions): NodeJS.ProcessEnv | Record<string, string | undefined> {
@@ -52,9 +47,4 @@ export function runAttached(
   return attach(
     spawn(command, args, { cwd: options?.cwd, env: childEnv(options), stdio: "inherit" }),
   );
-}
-
-export function tail(text: string, maxLines = 20): string {
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
-  return lines.slice(-maxLines).join("\n");
 }

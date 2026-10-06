@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { type JsonFile, readJsonFile, readTextIfExists } from "../util/json.ts";
-import { nodeSatisfiesRange, validateNpmName } from "../util/npm.ts";
+import { nodeSatisfiesRange } from "../util/npm.ts";
 import {
   DEFAULT_CHECK_BUILD,
   entrypointExists,
@@ -99,7 +99,12 @@ function extendsInclude(value: unknown, expected: string): boolean {
   return Array.isArray(value) && value.includes(expected);
 }
 
-function configMessage(file: string, expected: string, json: JsonFile, ok: boolean): string {
+function configMessage(
+  file: string,
+  expected: string,
+  json: Awaited<ReturnType<typeof readJsonFile>>,
+  ok: boolean,
+): string {
   if (json.state === "missing") {
     return `${file} is missing`;
   }
@@ -136,13 +141,17 @@ function checkBuildFinding(pkg: PackageJsonLike): Finding {
   return { name: "checkBuild", ok: true, message: `checkBuild runs "${checkBuild}"` };
 }
 
+const NPM_NAME_REGEX = /^(@[a-z0-9-~][a-z0-9-._~]{0,210}\/)?[a-z0-9-~][a-z0-9-._~]{0,213}$/;
+
 function manifestFindings(pkg: PackageJsonLike, readme: string | null): Finding[] {
   const findings: Finding[] = [];
   for (const error of sanityCheckPackageJson(pkg, readme).errors) {
     findings.push({ name: "package.json", ok: false, message: error });
   }
   if (typeof pkg.name === "string") {
-    const validation = validateNpmName(pkg.name);
+    const validation = NPM_NAME_REGEX.test(pkg.name)
+      ? { valid: true, errors: [] }
+      : { valid: false, errors: ["npm name is invalid"] };
     if (!validation.valid) {
       findings.push({
         name: "name",
@@ -163,7 +172,7 @@ function manifestFindings(pkg: PackageJsonLike, readme: string | null): Finding[
   return findings;
 }
 
-function biomeFinding(biome: JsonFile): Finding {
+function biomeFinding(biome: Awaited<ReturnType<typeof readJsonFile>>): Finding {
   const ok =
     biome.state === "value" &&
     extendsInclude((biome.value as { extends?: unknown }).extends, "lib-easy/biome.json");
@@ -174,7 +183,7 @@ function biomeFinding(biome: JsonFile): Finding {
   };
 }
 
-function tsconfigFinding(tsconfig: JsonFile): Finding {
+function tsconfigFinding(tsconfig: Awaited<ReturnType<typeof readJsonFile>>): Finding {
   const ok =
     tsconfig.state === "value" &&
     (tsconfig.value as { extends?: unknown }).extends === "lib-easy/tsconfig.json";
@@ -233,11 +242,31 @@ async function entrypointFinding(): Promise<Finding[]> {
   ];
 }
 
+async function readJsonFile(path: string) {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    return { state: "missing" } as const;
+  }
+  try {
+    return { state: "value", value: JSON.parse(text) } as const;
+  } catch {
+    return { state: "invalid" } as const;
+  }
+}
+
 export async function configFindings(): Promise<Finding[]> {
   const findings: Finding[] = [];
   const manifest = await readJsonFile(resolve("package.json"));
+
   const pkg = manifest.state === "value" ? (manifest.value as PackageJsonLike) : null;
-  const readme = await readTextIfExists(resolve("README.md"));
+  let readme: string | null;
+  try {
+    readme = await readFile("README.md", "utf8");
+  } catch {
+    readme = null;
+  }
 
   if (manifest.state === "missing") {
     findings.push({ name: "package.json", ok: false, message: "package.json is missing" });
