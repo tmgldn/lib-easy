@@ -1,13 +1,12 @@
 import { parseCommitMessage } from "../commit/commit.ts";
 import { capture } from "../util/spawn.ts";
 import {
-  isFirstBefore,
+  compareVersions,
   nextVersion,
-  parseVersion,
-  type SemverIncrement,
+  strToVersion,
   type Version,
-  versionToString,
-} from "./version.ts";
+  versionToStr,
+} from "../util/version.ts";
 
 type CommitSemver = "major" | "minor" | "patch" | "unknown";
 
@@ -36,8 +35,8 @@ export interface ReleaseData {
 function latestVersionTag(tags: string[]): Version | null {
   let latest: Version | null = null;
   for (const tag of tags) {
-    const version = parseVersion(tag.trim().replace(VERSION_TAG_PREFIX, ""));
-    if (version !== null && (latest === null || isFirstBefore(latest, version))) {
+    const version = strToVersion(tag.trim().replace(VERSION_TAG_PREFIX, ""));
+    if (version !== null && (latest === null || compareVersions(latest, version) < 0)) {
       latest = version;
     }
   }
@@ -64,7 +63,7 @@ export function commitsSinceLastTag(): { tag: string | null; commits: GitLogComm
     throw new Error(`git tag failed: ${tags.stderr}`);
   }
   const latest = latestVersionTag(tags.stdout.split("\n"));
-  const range = latest === null ? [] : [`v${versionToString(latest)}..HEAD`];
+  const range = latest === null ? [] : [`v${versionToStr(latest)}..HEAD`];
   const log = capture("git", ["--no-pager", "log", "--pretty=format:%H%x1f%B%x1e", ...range]);
   if (log.status !== 0) {
     throw new Error(`git log failed: ${log.stderr}`);
@@ -79,7 +78,7 @@ export function commitsSinceLastTag(): { tag: string | null; commits: GitLogComm
       commits.push({ hash, message });
     }
   }
-  return { tag: latest === null ? null : `v${versionToString(latest)}`, commits };
+  return { tag: latest === null ? null : `v${versionToStr(latest)}`, commits };
 }
 
 export function getCommitsSinceLastTag(): ReleaseCommit[] {
@@ -94,7 +93,7 @@ export function buildRelease(prev: Version, commits: ReleaseCommit[]): ReleaseDa
   const majors: ReleaseCommit[] = [];
   const minors: ReleaseCommit[] = [];
   const patches: ReleaseCommit[] = [];
-  let increment: SemverIncrement = "patch";
+  let increment: "major" | "minor" | "patch" = "patch";
   for (const commit of commits) {
     if (commit.semver === "major") {
       increment = "major";

@@ -13,7 +13,7 @@ import {
   SRC_SEEDS,
   tsconfigJson,
 } from "./contract.ts";
-import { applyManifest } from "./manifest.ts";
+import { applyPkgJson } from "./pkgJson.ts";
 
 type ApplyAction = "created" | "updated" | "kept";
 
@@ -140,7 +140,7 @@ export async function applyContract(): Promise<ApplyResult> {
   await applySeeds(outcomes);
 
   // Seeded, user-owned: package.json keys, plus the dependency range sync keeps current.
-  rangeChanged = await applyManifest(outcomes);
+  rangeChanged = await applyPkgJson(outcomes);
 
   return { outcomes, rangeChanged };
 }

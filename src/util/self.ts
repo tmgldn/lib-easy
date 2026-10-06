@@ -6,9 +6,9 @@ export function version(): string {
   let libEasyRoot: string;
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
-    const manifest = join(dir, "package.json");
-    if (existsSync(manifest)) {
-      const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string };
+    const pkgJson = join(dir, "package.json");
+    if (existsSync(pkgJson)) {
+      const parsed = JSON.parse(readFileSync(pkgJson, "utf8")) as { name?: string };
       if (parsed.name === "lib-easy") {
         libEasyRoot = dir;
         break;
@@ -21,6 +21,6 @@ export function version(): string {
     dir = parent;
   }
 
-  const manifest = readFileSync(join(libEasyRoot, "package.json"), "utf8");
-  return (JSON.parse(manifest) as { version?: string }).version ?? "0.0.0";
+  const pkgJson = readFileSync(join(libEasyRoot, "package.json"), "utf8");
+  return (JSON.parse(pkgJson) as { version?: string }).version ?? "0.0.0";
 }

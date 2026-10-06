@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 function dependencyBin(packageName: string, relativeBinPath: string): string {
   const require = createRequire(import.meta.url);
-  const manifestPath = require.resolve(`${packageName}/package.json`);
-  const binPath = join(manifestPath, "..", relativeBinPath);
+  const pkgJsonPath = require.resolve(`${packageName}/package.json`);
+  const binPath = join(pkgJsonPath, "..", relativeBinPath);
   if (!existsSync(binPath)) {
     throw new Error(`cannot find ${packageName} binary at ${binPath}`);
   }

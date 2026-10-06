@@ -16,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function manifestGroup(
+function pkgJsonGroup(
   pkg: Record<string, unknown>,
   key: string,
 ): { value: Record<string, unknown>; created: boolean } | null {
@@ -38,7 +38,7 @@ function seedGroup(
   values: Record<string, string>,
   outcomes: EntryOutcome[],
 ): boolean {
-  const group = manifestGroup(pkg, key);
+  const group = pkgJsonGroup(pkg, key);
   if (group === null) {
     return false;
   }
@@ -62,7 +62,7 @@ function seedGroup(
 }
 
 function seedEngines(pkg: Record<string, unknown>, outcomes: EntryOutcome[]): boolean {
-  const engines = manifestGroup(pkg, "engines");
+  const engines = pkgJsonGroup(pkg, "engines");
   if (engines === null) {
     return false;
   }
@@ -83,7 +83,7 @@ function updateLibEasyRange(
   pkg: Record<string, unknown>,
   outcomes: EntryOutcome[],
 ): { changed: boolean; rangeChanged: boolean } {
-  const devDependencies = manifestGroup(pkg, "devDependencies");
+  const devDependencies = pkgJsonGroup(pkg, "devDependencies");
   if (devDependencies === null) {
     return { changed: false, rangeChanged: false };
   }
@@ -111,15 +111,15 @@ function updateLibEasyRange(
   return { changed, rangeChanged: true };
 }
 
-export async function applyManifest(outcomes: EntryOutcome[]): Promise<boolean> {
-  const manifestPath = resolve("package.json");
-  const missing = !existsSync(manifestPath);
+export async function applyPkgJson(outcomes: EntryOutcome[]): Promise<boolean> {
+  const pkgJsonPath = resolve("package.json");
+  const missing = !existsSync(pkgJsonPath);
   let pkg: Record<string, unknown>;
   if (missing) {
     pkg = { name: packageName(), type: "module", version: "0.1.0" };
     outcomes.push({ action: "created", target: "package.json", reason: "missing" });
   } else {
-    pkg = JSON.parse(await readFile(manifestPath, "utf8"));
+    pkg = JSON.parse(await readFile(pkgJsonPath, "utf8"));
   }
   let changed = missing;
   const seeded: [key: string, values: Record<string, string>][] = [
@@ -134,7 +134,7 @@ export async function applyManifest(outcomes: EntryOutcome[]): Promise<boolean> 
   changed = seedEngines(pkg, outcomes) || changed;
   const range = updateLibEasyRange(pkg, outcomes);
   if (changed || range.changed) {
-    await writeFile(manifestPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    await writeFile(pkgJsonPath, `${JSON.stringify(pkg, null, 2)}\n`);
   }
   return range.rangeChanged;
 }

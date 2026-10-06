@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { capture, runAttached } from "../util/spawn.ts";
-import { parseVersion, type Version } from "./version.ts";
+import { strToVersion, type Version } from "../util/version.ts";
 
 export interface PublishedVersion {
   /** The latest version on the registry, or null when never published. */
@@ -29,7 +29,7 @@ async function isOnline(): Promise<boolean> {
 export async function resolvePublishedVersion(name: string): Promise<PublishedVersion> {
   const result = capture("npm", ["show", name, "version"]);
   if (result.status === 0) {
-    const version = parseVersion(result.stdout.trim());
+    const version = strToVersion(result.stdout.trim());
     if (version !== null) {
       return { version };
     }

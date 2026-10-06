@@ -159,13 +159,13 @@ test("the boilerplate package works from both cli and api", async () => {
   },
 ];
 
-function manifestName(): string | null {
-  const manifestPath = resolve("package.json");
-  if (!existsSync(manifestPath)) {
+function pkgJsonName(): string | null {
+  const pkgJsonPath = resolve("package.json");
+  if (!existsSync(pkgJsonPath)) {
     return null;
   }
   try {
-    const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { name?: unknown };
+    const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { name?: unknown };
     return typeof parsed.name === "string" && parsed.name !== "" ? parsed.name : null;
   } catch {
     return null;
@@ -173,7 +173,7 @@ function manifestName(): string | null {
 }
 
 export function packageName(): string {
-  return manifestName() ?? basename(process.cwd());
+  return pkgJsonName() ?? basename(process.cwd());
 }
 
 async function listDir(path: string): Promise<Dirent[]> {

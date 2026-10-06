@@ -76,12 +76,12 @@ export async function buildProject(): Promise<BuildResult> {
     await rm(generated, { force: true });
   }
 
-  const manifest = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as Record<
+  const pkgJson = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as Record<
     string,
     unknown
   >;
-  const exports = collectStrings(manifest.exports);
-  const bin = collectStrings(manifest.bin);
+  const exports = collectStrings(pkgJson.exports);
+  const bin = collectStrings(pkgJson.bin);
 
   const problems: string[] = [];
   const bins: string[] = [];

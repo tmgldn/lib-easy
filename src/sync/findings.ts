@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { nodeSatisfiesRange } from "../util/npm.ts";
 import {
   DEFAULT_CHECK_BUILD,
   entrypointExists,
@@ -143,7 +142,7 @@ function checkBuildFinding(pkg: PackageJsonLike): Finding {
 
 const NPM_NAME_REGEX = /^(@[a-z0-9-~][a-z0-9-._~]{0,210}\/)?[a-z0-9-~][a-z0-9-._~]{0,213}$/;
 
-function manifestFindings(pkg: PackageJsonLike, readme: string | null): Finding[] {
+function pkgJsonFindings(pkg: PackageJsonLike, readme: string | null): Finding[] {
   const findings: Finding[] = [];
   for (const error of sanityCheckPackageJson(pkg, readme).errors) {
     findings.push({ name: "package.json", ok: false, message: error });
@@ -161,11 +160,11 @@ function manifestFindings(pkg: PackageJsonLike, readme: string | null): Finding[
     }
   }
   const engines = pkg.engines?.node;
-  if (typeof engines === "string" && !nodeSatisfiesRange(process.versions.node, engines)) {
+  if (typeof engines !== "string") {
     findings.push({
       name: "engines.node",
       ok: false,
-      message: `"${engines}" excludes the running node ${process.versions.node}`,
+      message: `"${engines}" should include a minimum node version`,
     });
   }
   findings.push(checkBuildFinding(pkg));
@@ -258,9 +257,9 @@ async function readJsonFile(path: string) {
 
 export async function configFindings(): Promise<Finding[]> {
   const findings: Finding[] = [];
-  const manifest = await readJsonFile(resolve("package.json"));
+  const pkgJson = await readJsonFile(resolve("package.json"));
 
-  const pkg = manifest.state === "value" ? (manifest.value as PackageJsonLike) : null;
+  const pkg = pkgJson.state === "value" ? (pkgJson.value as PackageJsonLike) : null;
   let readme: string | null;
   try {
     readme = await readFile("README.md", "utf8");
@@ -268,12 +267,12 @@ export async function configFindings(): Promise<Finding[]> {
     readme = null;
   }
 
-  if (manifest.state === "missing") {
+  if (pkgJson.state === "missing") {
     findings.push({ name: "package.json", ok: false, message: "package.json is missing" });
-  } else if (manifest.state === "invalid") {
+  } else if (pkgJson.state === "invalid") {
     findings.push({ name: "package.json", ok: false, message: "package.json is not valid JSON" });
   } else if (pkg !== null) {
-    findings.push(...manifestFindings(pkg, readme));
+    findings.push(...pkgJsonFindings(pkg, readme));
   }
 
   findings.push(biomeFinding(await readJsonFile(resolve("biome.json"))));

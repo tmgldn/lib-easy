@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import type { PackageJsonLike } from "../sync/findings.ts";
 import { capture } from "../util/spawn.ts";
+import { compareVersions, strToVersion, versionToStr, type Version } from "../util/version.ts";
 import {
   buildRelease,
   getCommitsSinceLastTag,
@@ -8,13 +9,6 @@ import {
   renderReleaseMarkdown,
 } from "./conventional.ts";
 import { resolvePublishedVersion, resolveRegistryOwnership } from "./registry.ts";
-import {
-  NEW_VERSION,
-  overridesComputed,
-  parseVersion,
-  type Version,
-  versionToString,
-} from "./version.ts";
 
 export interface ReleasePlan {
   prev: Version;
@@ -46,11 +40,11 @@ function commitsSinceTag(): Awaited<ReturnType<typeof getCommitsSinceLastTag>> |
   }
 }
 
-function nextVersionOf(pkg: PackageJsonLike, data: ReleaseData): string {
-  const declared = typeof pkg.version === "string" ? parseVersion(pkg.version) : null;
-  return versionToString(
-    declared !== null && overridesComputed(declared, data.next) ? declared : data.next,
-  );
+function nextVersionOf(projected: Version, pkgJson: Version | null): string {
+  if (pkgJson && compareVersions(pkgJson, projected) > 0) {
+    return versionToStr(pkgJson);
+  }
+  return versionToStr(projected);
 }
 
 function ask(prompt: string): Promise<string> {
@@ -97,13 +91,20 @@ export async function inferPlan(pkg: PackageJsonLike): Promise<ReleasePlan | num
     console.log("release: no new commits since the last release");
     return 1;
   }
-  const prev = published.version ?? NEW_VERSION;
+  const prev = published.version ?? [0, 1, 0];
   const data: ReleaseData = buildRelease(prev, commits);
-  return { prev, next: nextVersionOf(pkg, data), data, markdown: renderReleaseMarkdown(data) };
+  const pkgJsonVersion = typeof pkg.version === "string" ? strToVersion(pkg.version) : null;
+
+  return {
+    prev,
+    next: nextVersionOf(data.next, pkgJsonVersion),
+    data,
+    markdown: renderReleaseMarkdown(data),
+  };
 }
 
 export async function confirmPlan(plan: ReleasePlan): Promise<number | null> {
-  console.log(`release: ${versionToString(plan.prev)} => ${plan.next}`);
+  console.log(`release: ${versionToStr(plan.prev)} => ${plan.next}`);
   if (plan.markdown !== "") {
     console.log(plan.markdown.trimEnd());
   }

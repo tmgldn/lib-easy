@@ -30,6 +30,14 @@
       "style": {
         "useExportsLast": "off",
         "noTernary": "off"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "info",
+          "options": {
+            "maxAllowedComplexity": 20
+          }
+        }
       }
     }
   },
