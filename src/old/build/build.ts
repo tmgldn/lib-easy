@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, rm, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { tscBin } from "../util/bins.ts";
-import { capture } from "../util/spawn.ts";
+import { tscBin } from "../../util/bins.ts";
+import { capture } from "../../util/spawn.ts";
 
 export interface BuildResult {
   outDir: string;
@@ -28,7 +27,7 @@ function resolveBin(target: string): { path: string | null; problem: string | nu
   const normalized = target.startsWith("./") ? target.slice(2) : target;
   if (normalized.startsWith("dist/") && normalized.endsWith("js")) {
     const source = `${normalized.slice("dist/".length, -"js".length)}ts`;
-    const sourcePath = resolve(source);
+    const sourcePath = source;
     if (!existsSync(sourcePath)) {
       return { path: null, problem: `bin "${target}" has no source equivalent ${source}` };
     }
@@ -38,7 +37,7 @@ function resolveBin(target: string): { path: string | null; problem: string | nu
         problem: `${source} must start with a shebang to be the "${target}" bin`,
       };
     }
-    if (!existsSync(resolve(normalized))) {
+    if (!existsSync(normalized)) {
       return { path: null, problem: `${normalized} is missing from the build output` };
     }
     return { path: normalized, problem: null };
@@ -50,11 +49,11 @@ function resolveBin(target: string): { path: string | null; problem: string | nu
 }
 
 export async function buildProject(): Promise<BuildResult> {
-  const buildConfig = resolve("tsconfig.json");
+  const buildConfig = "tsconfig.json";
   if (!existsSync(buildConfig)) {
     throw new Error("tsconfig.json not found");
   }
-  const generated = resolve(BUILD_CONFIG);
+  const generated = BUILD_CONFIG;
   const resolved = capture(tscBin(), ["-p", buildConfig, "--showConfig"]);
   if (resolved.status !== 0) {
     throw new Error(
@@ -76,10 +75,7 @@ export async function buildProject(): Promise<BuildResult> {
     await rm(generated, { force: true });
   }
 
-  const pkgJson = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
+  const pkgJson = JSON.parse(readFileSync("package.json", "utf8")) as Record<string, unknown>;
   const exports = collectStrings(pkgJson.exports);
   const bin = collectStrings(pkgJson.bin);
 
@@ -88,11 +84,7 @@ export async function buildProject(): Promise<BuildResult> {
   for (const target of exports) {
     const normalized = target.startsWith("./") ? target.slice(2) : target;
     const source = `${normalized.slice("dist/".length, -"js".length)}ts`;
-    if (
-      normalized.startsWith("dist/") &&
-      normalized.endsWith("js") &&
-      !existsSync(resolve(source))
-    ) {
+    if (normalized.startsWith("dist/") && normalized.endsWith("js") && !existsSync(source)) {
       problems.push(`exports "${target}" has no source equivalent ${source}`);
     }
   }
@@ -108,6 +100,6 @@ export async function buildProject(): Promise<BuildResult> {
     throw new Error(problems.join("\n"));
   }
 
-  await Promise.all(bins.map((path) => chmod(resolve(path), EXECUTABLE_MODE)));
+  await Promise.all(bins.map((path) => chmod(path, EXECUTABLE_MODE)));
   return { outDir: "dist", bins };
 }

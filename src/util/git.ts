@@ -1,11 +1,12 @@
-import { capture } from "../util/spawn.ts";
+import { readExec } from "./exec.ts";
 
 export interface GitStatus {
   branch: string;
   upstream: string | null;
   ahead: number;
   behind: number;
-  clean: boolean;
+  isClean: boolean;
+  hasUnstaged: boolean;
   remotes: string[];
 }
 
@@ -27,7 +28,8 @@ function parseStatusLines(stdout: string): Omit<GitStatus, "remotes"> {
   let upstream: string | null = null;
   let ahead = 0;
   let behind = 0;
-  let clean = true;
+  let isClean = true;
+  let hasUnstaged = false;
   for (const line of stdout.split("\n")) {
     if (line.startsWith("# branch.head ")) {
       branch = line.slice("# branch.head ".length).trim();
@@ -40,20 +42,39 @@ function parseStatusLines(stdout: string): Omit<GitStatus, "remotes"> {
       }
     } else if (!line.startsWith("# ") && line.trim() !== "") {
       // Header lines all start with "# "; anything else is a worktree change.
-      clean = false;
+      if (line[0] === "?" || line[3] !== ".") {
+        hasUnstaged = true;
+      }
+      isClean = false;
     }
   }
-  return { branch, upstream, ahead, behind, clean };
+  return { branch, upstream, ahead, behind, isClean, hasUnstaged };
 }
 
-export function readGitStatus(): GitStatus {
-  const status = capture("git", ["--no-optional-locks", "status", "--porcelain=2", "--branch"]);
-  if (status.status !== 0) {
+export async function readGitStatus(): Promise<GitStatus> {
+  const status = await readExec("git", [
+    "--no-optional-locks",
+    "status",
+    "--porcelain=2",
+    "--branch",
+  ]);
+  if (status.code !== 0) {
     throw new Error("not a git repository (or git failed)");
   }
-  const remotes = capture("git", ["remote"])
-    .stdout.split("\n")
+  const remotes = (await readExec("git", ["remote"])).output
+    .filter(([type]) => type === "stdout")
+    .map(([, stdout]) => stdout)
+    .join("")
+    .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  return { ...parseStatusLines(status.stdout), remotes };
+  return {
+    ...parseStatusLines(
+      status.output
+        .filter(([type]) => type === "stdout")
+        .map(([, stdout]) => stdout)
+        .join(""),
+    ),
+    remotes,
+  };
 }

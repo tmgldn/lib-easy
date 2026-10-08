@@ -5,11 +5,7 @@
   "description": "All-in-one toolchain for npm library development",
   "homepage": "https://github.com/tbjgolden/lib-easy",
   "licence": "CC BY-NC-SA 4.0",
-  "author": {
-    "name": "Tom Golden",
-    "email": "oss@tmgldn.com",
-    "url": "https://tmgldn.com"
-  },
+  "author": "Tom Golden <oss@tmgldn.com> (https://tmgldn.com)",
   "bin": {
     "lib-easy": "bin/lib-easy.js"
   },
@@ -51,5 +47,12 @@
     "@biomejs/biome": "^2.5.15",
     "@types/node": "^26.6.3",
     "typescript": "^7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tmgldn/lib-easy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tmgldn/lib-easy/issues"
   }
 }

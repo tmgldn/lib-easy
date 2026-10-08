@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import type { PackageJsonLike } from "../sync/findings.ts";
 
 function authorString(author: PackageJsonLike["author"]): string {
@@ -29,7 +28,7 @@ function bannerComment(pkg: PackageJsonLike): string {
 }
 
 async function injectBanner(relative: string, banner: string): Promise<boolean> {
-  const path = resolve(relative.startsWith("./") ? relative.slice(2) : relative);
+  const path = relative.startsWith("./") ? relative.slice(2) : relative;
   if (!existsSync(path)) {
     return false;
   }

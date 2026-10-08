@@ -1,8 +1,7 @@
 import type { SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { biomeBin, tscBin } from "../util/bins.ts";
-import { capture } from "../util/spawn.ts";
+import { biomeBin, tscBin } from "../../util/bins.ts";
+import { capture } from "../../util/spawn.ts";
 
 interface Check {
   name: string;
@@ -26,7 +25,7 @@ function runTool(label: string, run: ToolRun): void {
 const typecheckCheck: Check = {
   name: "typecheck",
   run: () => {
-    const configPath = resolve("tsconfig.json");
+    const configPath = "tsconfig.json";
     if (!existsSync(configPath)) {
       throw new Error("tsconfig.json not found");
     }
@@ -41,7 +40,7 @@ const typecheckCheck: Check = {
 const lintCheck: Check = {
   name: "lint",
   run: () => {
-    if (!existsSync(resolve("biome.json"))) {
+    if (!existsSync("biome.json")) {
       throw new Error("biome.json not found");
     }
     return runTool("biome", {

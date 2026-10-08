@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
+import { capture } from "../../util/spawn.ts";
 import type { PackageJsonLike } from "../sync/findings.ts";
-import { capture } from "../util/spawn.ts";
-import { compareVersions, strToVersion, versionToStr, type Version } from "../util/version.ts";
+import { compareVersions, strToVersion, type Version, versionToStr } from "../util/version.ts";
 import {
   buildRelease,
   getCommitsSinceLastTag,

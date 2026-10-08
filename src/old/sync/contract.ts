@@ -1,8 +1,7 @@
-import { type Dirent, existsSync, readFileSync } from "node:fs";
+import { type Dirent, existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
-import { version } from "../util/self.ts";
-import { capture } from "../util/spawn.ts";
+import { join } from "node:path";
+import { capture } from "../../util/spawn.ts";
 
 export const HOOK_NAMES = ["pre-commit", "commit-msg", "pre-push"] as const;
 
@@ -42,8 +41,8 @@ process.exit(result.status ?? 1);
 `;
 }
 
-export function hooksDir(): string | null {
-  if (!existsSync(resolve(".git"))) {
+export function getHooksDir(): string | null {
+  if (!existsSync(".git")) {
     return null;
   }
   const configured = capture("git", ["config", "core.hooksPath"]);
@@ -82,35 +81,6 @@ coverage/
 }
 
 export const DEFAULT_CHECK_BUILD = "node --test dist/src/index.test.js";
-
-export const SEEDED_SCRIPTS: Record<string, string> = {
-  dev: "lib-easy dev",
-  coverage: "lib-easy coverage",
-  build: "lib-easy build",
-  checkBuild: DEFAULT_CHECK_BUILD,
-  test: 'node --test "src/**/*.test.ts"',
-  prepublishOnly: "lib-easy prePublish",
-};
-
-export const SEEDED_EXPORTS: Record<string, string> = {
-  ".": "./dist/src/index.js",
-};
-
-const scopedPackagePrefix = /^@[^/]+\//;
-
-export function seededBin(name: string): Record<string, string> {
-  return { [name.replace(scopedPackagePrefix, "")]: "./dist/src/index.js" };
-}
-
-export const ALLOWED_SCRIPTS: Record<string, string> = {
-  "lib-easy": "*",
-};
-
-export const ENGINES_NODE = ">=20.1.0";
-
-export function libEasyRange(): string {
-  return `^${version()}`;
-}
 
 export interface SeedFile {
   /** Project-relative path. */
@@ -159,23 +129,6 @@ test("the boilerplate package works from both cli and api", async () => {
   },
 ];
 
-function pkgJsonName(): string | null {
-  const pkgJsonPath = resolve("package.json");
-  if (!existsSync(pkgJsonPath)) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { name?: unknown };
-    return typeof parsed.name === "string" && parsed.name !== "" ? parsed.name : null;
-  } catch {
-    return null;
-  }
-}
-
-export function packageName(): string {
-  return pkgJsonName() ?? basename(process.cwd());
-}
-
 async function listDir(path: string): Promise<Dirent[]> {
   try {
     return await readdir(path, { withFileTypes: true });
@@ -185,7 +138,7 @@ async function listDir(path: string): Promise<Dirent[]> {
 }
 
 export async function hasNoTs(dir: string): Promise<boolean> {
-  const entries = await listDir(resolve(dir));
+  const entries = await listDir(dir);
   if (entries.some((entry) => !entry.isDirectory() && entry.name.endsWith(".ts"))) {
     return false;
   }
@@ -198,6 +151,6 @@ export async function entrypointExists(): Promise<boolean> {
   if (!(await hasNoTs("src"))) {
     return true;
   }
-  const cliEntries = await listDir(resolve("cli"));
+  const cliEntries = await listDir("cli");
   return cliEntries.some((entry) => entry.isFile() && entry.name.endsWith(".ts"));
 }

@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { capture, runAttached } from "../util/spawn.ts";
+import { capture, runAttached } from "../../util/spawn.ts";
 import { strToVersion, type Version } from "../util/version.ts";
 
 export interface PublishedVersion {

@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { type ParsedCommit, parseCommitMessage } from "../commit/commit.ts";
-import { commitsSinceLastTag } from "../release/conventional.ts";
+import { commitsSinceLastTag } from "../prePublish/conventional.ts";
 
 interface ChangelogEntry {
   commit: ParsedCommit;
@@ -108,7 +107,7 @@ function composeChangelog(
 
 export async function writeChangelogSection(heading: string): Promise<void> {
   const input = collectCommitsSinceTag();
-  const changelogPath = resolve("CHANGELOG.md");
+  const changelogPath = "CHANGELOG.md";
   const existing = existsSync(changelogPath) ? await readFile(changelogPath, "utf8") : null;
   await writeFile(changelogPath, composeChangelog(existing, renderChangelog(input), heading));
 }

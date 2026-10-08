@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import {
   DEFAULT_CHECK_BUILD,
   entrypointExists,
+  getHooksDir,
   HOOK_NAMES,
   hasNoTs,
-  hooksDir,
 } from "./contract.ts";
 
 export interface PackageJsonLike {
@@ -30,9 +30,7 @@ interface SanityResult {
 }
 
 const MIN_README_LENGTH = 800;
-
 const MIN_KEYWORDS = 7;
-
 const MIN_DESCRIPTION_LENGTH = 10;
 
 function fieldErrors(pkg: PackageJsonLike, readme: string | null): string[] {
@@ -194,10 +192,7 @@ function tsconfigFinding(tsconfig: Awaited<ReturnType<typeof readJsonFile>>): Fi
 }
 
 function licenceFinding(): Finding {
-  const hasLicence =
-    existsSync(resolve("LICENCE")) ||
-    existsSync(resolve("LICENCE.txt")) ||
-    existsSync(resolve("LICENCE.md"));
+  const hasLicence = existsSync("LICENCE") || existsSync("LICENCE.txt") || existsSync("LICENCE.md");
   let message = "LICENCE file present";
   if (!hasLicence) {
     message = "project should contain a LICENCE file";
@@ -206,15 +201,15 @@ function licenceFinding(): Finding {
 }
 
 function hooksFinding(): Finding {
-  const dir = hooksDir();
-  if (dir === null) {
+  const hooksDir = getHooksDir();
+  if (hooksDir === null) {
     return {
       name: "git hooks",
       ok: false,
       message: "no git repository, git hooks not installed",
     };
   }
-  const installed = HOOK_NAMES.every((name) => existsSync(resolve(dir, name)));
+  const installed = HOOK_NAMES.every((name) => existsSync(resolve(hooksDir, name)));
   let message = "git hooks are installed";
   if (!installed) {
     message = "git hooks are not installed";
@@ -257,26 +252,26 @@ async function readJsonFile(path: string) {
 
 export async function configFindings(): Promise<Finding[]> {
   const findings: Finding[] = [];
-  const pkgJson = await readJsonFile(resolve("package.json"));
+  const pkgJson = await readJsonFile("package.json");
 
   const pkg = pkgJson.state === "value" ? (pkgJson.value as PackageJsonLike) : null;
-  let readme: string | null;
-  try {
-    readme = await readFile("README.md", "utf8");
-  } catch {
-    readme = null;
-  }
 
   if (pkgJson.state === "missing") {
     findings.push({ name: "package.json", ok: false, message: "package.json is missing" });
   } else if (pkgJson.state === "invalid") {
     findings.push({ name: "package.json", ok: false, message: "package.json is not valid JSON" });
   } else if (pkg !== null) {
+    let readme: string | null;
+    try {
+      readme = await readFile("README.md", "utf8");
+    } catch {
+      readme = null;
+    }
     findings.push(...pkgJsonFindings(pkg, readme));
   }
 
-  findings.push(biomeFinding(await readJsonFile(resolve("biome.json"))));
-  findings.push(tsconfigFinding(await readJsonFile(resolve("tsconfig.json"))));
+  findings.push(biomeFinding(await readJsonFile("biome.json")));
+  findings.push(tsconfigFinding(await readJsonFile("tsconfig.json")));
   findings.push(licenceFinding());
   findings.push(hooksFinding());
   findings.push(...(await entrypointFinding()));

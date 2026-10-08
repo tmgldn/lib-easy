@@ -1,5 +1,5 @@
-import { parseCommitMessage } from "../commit/commit.ts";
-import { capture } from "../util/spawn.ts";
+import { capture } from "../../util/spawn.ts";
+import { parseCommitMessage } from "../old/commit/commit.ts";
 import {
   compareVersions,
   nextVersion,
