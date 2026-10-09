@@ -149,6 +149,9 @@ async function addBoilerplate(): Promise<void> {
   );
   await Promise.all(
     filePaths.map(async ([from, relTo]) => {
+      if (!from.endsWith(".template")) {
+        throw new Error(`Expected ${from} to end in .template`);
+      }
       const lastSlashIndex = relTo.lastIndexOf("/");
       if (lastSlashIndex >= 0) {
         await mkdir(relTo.slice(0, lastSlashIndex), { recursive: true });
@@ -169,8 +172,6 @@ async function addBoilerplate(): Promise<void> {
     }),
   );
 }
-
-console.log(await addBoilerplate());
 
 // in lib-easy
 // tsconfig.json (no implicit any)
