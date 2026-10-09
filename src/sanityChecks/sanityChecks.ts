@@ -51,12 +51,9 @@ export async function sanityChecks(): Promise<void> {
   if (initialDirContentsMap.size === 0) {
     // one time install of boilerplate
     await addBoilerplate();
-    await ensureNpmInstallRun();
-  } else {
-    await ensureNpmInstallRun();
-    // checks that other basic connections from the boilerplate are correct
   }
 
+  await ensureNpmInstallHasRun();
   await ensureBasicLibEasyScriptsEnabled();
 }
 
@@ -100,14 +97,14 @@ async function ensureNpmHooksInstalled(): Promise<void> {
     pkgJson.scripts &&
     !Array.isArray(pkgJson.scripts)
   ) {
-    pkgJson.scripts = { ...pkgJson.scripts, prepublishOnly: "lib-easy prePublish" };
+    pkgJson.scripts = { ...pkgJson.scripts, prepublishOnly: "le prePublish" };
   } else {
-    pkgJson.scripts = { prepublishOnly: "lib-easy prePublish" };
+    pkgJson.scripts = { prepublishOnly: "le prePublish" };
   }
   await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
 }
 
-async function ensureNpmInstallRun(): Promise<void> {
+async function ensureNpmInstallHasRun(): Promise<void> {
   if ((await stdoutExec("lib-easy", ["help"])).exitCode) {
     await exec("npm", ["install"]);
   }
@@ -182,14 +179,28 @@ async function addBoilerplate(): Promise<void> {
 }
 
 async function ensureBasicLibEasyScriptsEnabled(): Promise<void> {
-  // check
-  // "test": "le test",
-  // "watch": "le watch",
-  // "coverage": "le coverage",
-  // "lint": "le lint",
-  // "lintSummary": "le lintSummary",
-  // "fix": "le fix",
-  // "fix unsafe": "le fix unsafe",
-  // "build": "le build",
-  // "checkBuild": if provided it is a string
+  const pkgJson = JSON.parse(await readFile("package.json", "utf8"));
+
+  // no try catch, since it has previously been checked
+  const {
+    test: _0,
+    lint: _1,
+    fix: _2,
+    build: _3,
+    ...rest
+  }: Record<string, unknown> = pkgJson.scripts;
+
+  const newScripts: Record<string, unknown> = {
+    test: "le test",
+    lint: "le lint",
+    fix: "le fix",
+    build: "le build",
+    ...rest,
+    prepublishOnly: "le prePublish",
+  };
+
+  // using mutation swaps scripts out in place, preserving the rest of the package.json keys order
+  pkgJson.scripts = newScripts;
+
+  await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
 }

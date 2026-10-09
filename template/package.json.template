@@ -28,7 +28,6 @@
     "lint": "le lint",
     "fix": "le fix",
     "build": "le build",
-    "checkBuild": "exit 1",
     "prepublishOnly": "le prePublish"
   },
   "devDependencies": {
