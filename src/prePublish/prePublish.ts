@@ -1,7 +1,7 @@
-export async function prePublish(): Promise<void> {
-  await console.log("prePublish");
+import { exec } from "../util/exec.ts";
 
-  // - biome ci --error-on-warnings --max-diagnostics=none (default reporter)
+export async function prePublish(): Promise<void> {
+  await exec("biome", ["ci", "--error-on-warnings"]);
   // - presence and appropriate usage of key open source files and pkg json fields
   // - build
   // - check build

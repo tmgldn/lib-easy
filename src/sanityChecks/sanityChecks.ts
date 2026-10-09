@@ -1,6 +1,7 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path/posix";
 import { createInterface } from "node:readline";
+import { ExpectedError } from "../util/error.ts";
 import { exec, stdoutExec } from "../util/exec.ts";
 import { getDirContentsMap, readDirRecursive } from "../util/fs.ts";
 
@@ -26,7 +27,7 @@ export async function sanityChecks(): Promise<void> {
       !("lib-easy" in data.devDependencies) ||
       typeof data.devDependencies["lib-easy"] !== "string"
     ) {
-      throw new Error(
+      throw new ExpectedError(
         "This directory is not a lib-easy managed repo. Create an empty lib-easy project and manually migrate.",
       );
     }

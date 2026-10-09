@@ -1,13 +1,11 @@
+import { exec, readExec } from "../util/exec.ts";
+
 export async function prePush(): Promise<void> {
-  // - typecheck
-  // - knip
-  // - count lines: npx --quiet biome check --reporter=concise
-  //   - gt 15 errors = concise
-  //   - gt 30 errors = summary
-  // - biome ci --max-diagnostics=none
-  // - unit tests, show coverage but don't save
-
-  // blocking only on main with pre-push
-
-  await console.log("prePush");
+  if (!(await readExec("knip", ["--version"])).exitCode) {
+    await exec("knip");
+  }
+  await exec("tsc");
+  await exec("biome", ["ci", "--reporter=concise"]);
+  // todo: find way to dedupe this (equivalent to lib-easy test coverage)
+  await exec("node", ["--test", "--experimental-test-coverage", "src/**/*.test.ts"]);
 }

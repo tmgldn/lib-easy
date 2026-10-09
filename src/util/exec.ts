@@ -9,22 +9,13 @@ import { CliError, type Output } from "./error.ts";
 
 export type CliOptions = Omit<SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe>, "stdio">;
 
-const COLOUR_BITS_1 = 4;
-const COLOUR_BITS_2 = 8;
-const COLOUR_BITS_3 = 24;
-
-type ColourFlag = 0 | "1" | "2" | "3";
+type ColourFlag = 0 | "1";
 
 function getColourFlag(): ColourFlag {
   const colourDepth: number =
     process.stdout.isTTY && process.stderr.isTTY ? process.stdout[`get${Colour}Depth`]() : 1;
-  if (colourDepth >= COLOUR_BITS_3) {
-    return "3";
-  }
-  if (colourDepth >= COLOUR_BITS_2) {
-    return "2";
-  }
-  if (colourDepth >= COLOUR_BITS_1) {
+  // biome-ignore lint/style/noMagicNumbers: i.e. 4-bit colour
+  if (colourDepth >= 4) {
     return "1";
   }
   return 0;
@@ -125,7 +116,7 @@ async function executeInColour(
   } else if (command === "biome") {
     ps = npx("biome", [
       ...args,
-      ...(args.some((arg) => !arg.startsWith("-")) ? [`--${colour}s=force`] : []),
+      ...(colourFlag && args.some((arg) => !arg.startsWith("-")) ? [`--${colour}s=force`] : []),
     ]);
   } else {
     ps = npx(command, args);

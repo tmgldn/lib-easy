@@ -48,6 +48,8 @@ export async function run(argv: string[]): Promise<number> {
 
   await sanityChecks(); // can throw to avoid destructive actions but rarely does
 
+  console.log("hi");
+
   if (command === undefined) {
     printUsage();
     return 0;
@@ -82,6 +84,7 @@ export async function run(argv: string[]): Promise<number> {
     } else if (command === "commitMsg") {
       await commitMsg(rest);
     } else if (command === "prePush") {
+      console.log(":)");
       await prePush();
     } else if (command === "prePublish") {
       await prePush();
@@ -91,24 +94,25 @@ export async function run(argv: string[]): Promise<number> {
       return 1;
     }
   } catch (error) {
+    console.log(">>>");
     if (error instanceof CliError) {
       return error.exitCode;
     }
     console.error(error);
-    process.exit(1);
+    return 1;
   }
   return 0;
 }
 
 // Development entrypoint: `node src/run.ts <command>` runs without a built bin.
 if (import.meta.main === true) {
-  run(process.argv.slice(2)).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (error: unknown) => {
-      console.error(`lib-easy: ${error instanceof Error ? error.message : String(error)}`);
-      process.exitCode = 1;
-    },
-  );
+  run(process.argv.slice(2))
+    .then((code) => {
+      process.exit(code);
+    })
+    .catch((error: unknown) => {
+      console.error("lib-easy:");
+      console.error(error);
+      process.exit(1);
+    });
 }
