@@ -56,6 +56,8 @@ export async function sanityChecks(): Promise<void> {
     await ensureNpmInstallRun();
     // checks that other basic connections from the boilerplate are correct
   }
+
+  await ensureBasicLibEasyScriptsEnabled();
 }
 
 const DEFAULT_HOOKS_DIR = ".git/hooks";
@@ -128,7 +130,12 @@ function ask(prompt: string): Promise<string> {
 async function addBoilerplate(): Promise<void> {
   const templateDir = join(import.meta.dirname, "../../template");
 
-  const variableMap: Record<string, string> = {};
+  const variableMap: Record<string, string> = {
+    // biome-ignore lint/style/useNamingConvention: necessary. no try-catch bc previously checked
+    LIB_EASY_VERSION: JSON.parse(await readFile("package.json", "utf8")).devDependencies[
+      "lib-easy"
+    ],
+  };
   for (const variableName of [
     "PACKAGE_NAME",
     "AUTHOR_NAME",
@@ -138,7 +145,8 @@ async function addBoilerplate(): Promise<void> {
   ]) {
     let answer: string;
     do {
-      answer = await ask(`${variableName}?\n>`);
+      // biome-ignore lint/performance/noAwaitInLoops: necessary, waiting for user input
+      answer = await ask(`${variableName.replaceAll("_", " ").toLowerCase()}?\n>`);
     } while (!answer.trim());
     variableMap[variableName] = answer;
   }
@@ -173,14 +181,15 @@ async function addBoilerplate(): Promise<void> {
   );
 }
 
-// in lib-easy
-// tsconfig.json (no implicit any)
-// biome.json (no implicit export types)
-// template readme logic
-
-// throw if any of {bin,main,exports} cannot resolve to real files
-// ensure everything else
-// install minimum wiring for lib-easy to function, merging where possible, replacing when not
-
-// CHANGELOG.md file
-//  licence banner injection, also shebang injection
+async function ensureBasicLibEasyScriptsEnabled(): Promise<void> {
+  // check
+  // "test": "le test",
+  // "watch": "le watch",
+  // "coverage": "le coverage",
+  // "lint": "le lint",
+  // "lintSummary": "le lintSummary",
+  // "fix": "le fix",
+  // "fix unsafe": "le fix unsafe",
+  // "build": "le build",
+  // "checkBuild": if provided it is a string
+}

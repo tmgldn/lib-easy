@@ -18,24 +18,20 @@
   "bin": {
     "XZ_PACKAGE_NAME_ZX": "./dist/index.js"
   },
-  "files": ["dist", "CHANGELOG.md"],
+  "files": ["dist", "docs", "CHANGELOG.md"],
   "engines": {
     "node": ">=20.1.0"
   },
   "license": "CC BY 4.0",
   "scripts": {
-    "test": "lib-easy test",
-    "watch": "lib-easy watch",
-    "coverage": "lib-easy coverage",
-    "lint": "lib-easy lint",
-    "lintSummary": "lib-easy lintSummary",
-    "fix": "lib-easy fix",
-    "fixUnsafe": "lib-easy fixUnsafe",
-    "build": "lib-easy build",
+    "test": "le test",
+    "lint": "le lint",
+    "fix": "le fix",
+    "build": "le build",
     "checkBuild": "exit 1",
-    "prepublishOnly": "lib-easy prePublish"
+    "prepublishOnly": "le prePublish"
   },
   "devDependencies": {
-    "lib-easy": "lib-easy-version"
+    "lib-easy": "XZ_LIB_EASY_VERSION_ZX"
   }
 }

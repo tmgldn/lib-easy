@@ -37,3 +37,15 @@ export async function prePublish(): Promise<void> {
 - at least 4 different badge image URLs in README
   - badge is any URL ending in '.svg' or 'badge.' anywhere in it
 `;
+
+// in lib-easy
+// tsconfig.json (no implicit any)
+// biome.json (no implicit export types)
+// template readme logic
+
+// throw if any of {bin,main,exports} cannot resolve to real files
+// ensure everything else
+// install minimum wiring for lib-easy to function, merging where possible, replacing when not
+
+// CHANGELOG.md file
+//  licence banner injection, also shebang injection

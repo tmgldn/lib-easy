@@ -8,17 +8,21 @@ import { version } from "./util/self.ts";
 
 function printUsage() {
   console.log(`lib-easy@${version()}
-usage: lib-easy <command>
+usage:
+  (npx) lib-easy <command>
+  (npx) le <command>        (if lib-easy has run or installed)
 
 commands:
-  test         runs tests once
-  watch        runs tests in watch mode
-  coverage     runs tests and prints coverage
-  lint         looks at source code for potential errors
-  lintSummary  summarises potential source code errors
-  fix          fixes potential errors automatically where safely possible
-  fixUnsafe    fixes potential errors automatically even if risky
-  build        runs build (then checks w/ scripts.checkBuild in package.json)`);
+  test [watch|coverage]     runs tests [in watch mode|printing coverage]
+  lint [summary]            looks at source code for potential errors [and summarises them]
+  fix [unsafe]              fixes potential errors automatically [even if it is a risky fix]
+  build                     runs build (then checks w/ scripts.checkBuild in package.json)
+
+examples:
+  (npx) lib-easy            (initialises new project or checks existing)
+  (npx) lib-easy help       (this message, same with version)
+  (npx) le lint summary     (if lib-easy has run or installed)
+  npm run test watch        (if lib-easy has run)`);
 }
 
 const helpOrVersionCommands = new Set(["version", "help", "-v", "--version", "-h", "--help"]);
@@ -50,26 +54,30 @@ export async function run(argv: string[]): Promise<number> {
 
   try {
     if (command === "test") {
-      await exec("node", ["--test", "src/**/*.test.ts"]);
-    } else if (command === "watch") {
-      await exec("node", ["--test", "--watch", "src/**/*.test.ts"]);
-    } else if (command === "coverage") {
-      await exec("node", ["--test", "--experimental-test-coverage", "src/**/*.test.ts"]);
+      const testArgs: string[] = [];
+      if (rest[0] === "coverage") {
+        testArgs.push("--experimental-test-coverage");
+      } else if (rest[0] === "watch") {
+        testArgs.push("--watch");
+      }
+      await exec("node", ["--test", ...testArgs, "src/**/*.test.ts"]);
     } else if (command === "lint") {
-      await exec("biome", BIOME_LINT_ARGS);
-      await exec("knip");
-    } else if (command === "lintSummary") {
-      await exec("biome", [...BIOME_LINT_ARGS, "--reporter=summary"]);
+      await exec("biome", [
+        ...BIOME_LINT_ARGS,
+        ...(rest[0] === "summary" ? ["--reporter=summary"] : []),
+      ]);
       await exec("knip");
     } else if (command === "fix") {
-      await exec("biome", [...BIOME_LINT_ARGS, "--write"]);
-    } else if (command === "fixUnsafe") {
-      if ((await readGitStatus()).hasUnstaged) {
-        console.error("You must store all of your changes before running fixUnsafe");
-        return 1;
+      if (rest[0] === "unsafe") {
+        if ((await readGitStatus()).hasUnstaged) {
+          console.error("You must store all of your changes before running fix unsafe");
+          return 1;
+        }
+        await exec("biome", [...BIOME_LINT_ARGS, "--write", "--unsafe"]);
+        await exec("knip", ["--fix"]);
+      } else {
+        await exec("biome", [...BIOME_LINT_ARGS, "--write"]);
       }
-      await exec("biome", [...BIOME_LINT_ARGS, "--write", "--unsafe"]);
-      await exec("knip", ["--fix"]);
     } else if (command === "commitMsg") {
       await commitMsg(rest);
     } else if (command === "prePush") {
