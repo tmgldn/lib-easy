@@ -1,0 +1,39 @@
+/**!
+ * You @license CC-BY-4.0 XZ_PACKAGE_NAME_ZX from XZ_AUTHOR_NAME_ZX <XZ_AUTHOR_EMAIL_ZX>.
+ *
+ * @example
+ *
+ * ```ts
+ * import { greet } from "XZ_PACKAGE_NAME_ZX";
+ *
+ * console.log(greet("world"))
+ * // > hello, world
+ * ```
+ *
+ * Internal reminder: every exported _module_ plus exports within should have a JSDoc comment.
+ */
+
+/**
+ * greet
+ * @param name: the entity to greet
+ */
+export async function greet(name: string): Promise<string> {
+  return await Promise.resolve(`hello, ${name}`);
+}
+
+/* CLI Entrypoint */
+if (import.meta.main === true) {
+  const args = process.argv.slice(2);
+  if (typeof args[0] === "string") {
+    greet(args[0])
+      .then((str) => {
+        console.log(str);
+      })
+      .catch((error: unknown) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      });
+  } else {
+    console.error("greet requires an argument");
+  }
+}

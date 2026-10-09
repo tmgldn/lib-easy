@@ -1,4 +1,4 @@
-import { readExec } from "./exec.ts";
+import { stdoutExec } from "./exec.ts";
 
 export interface GitStatus {
   branch: string;
@@ -52,29 +52,18 @@ function parseStatusLines(stdout: string): Omit<GitStatus, "remotes"> {
 }
 
 export async function readGitStatus(): Promise<GitStatus> {
-  const status = await readExec("git", [
+  const status = await stdoutExec("git", [
     "--no-optional-locks",
     "status",
     "--porcelain=2",
     "--branch",
   ]);
-  if (status.code !== 0) {
+  if (status.exitCode !== 0) {
     throw new Error("not a git repository (or git failed)");
   }
-  const remotes = (await readExec("git", ["remote"])).output
-    .filter(([type]) => type === "stdout")
-    .map(([, stdout]) => stdout)
-    .join("")
+  const remotes = (await stdoutExec("git", ["remote"])).stdout
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  return {
-    ...parseStatusLines(
-      status.output
-        .filter(([type]) => type === "stdout")
-        .map(([, stdout]) => stdout)
-        .join(""),
-    ),
-    remotes,
-  };
+  return { ...parseStatusLines(status.stdout), remotes };
 }

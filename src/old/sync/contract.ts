@@ -1,6 +1,6 @@
 import { type Dirent, existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join } from "node:path/posix";
 import { capture } from "../../util/spawn.ts";
 
 export const HOOK_NAMES = ["pre-commit", "commit-msg", "pre-push"] as const;
@@ -17,7 +17,7 @@ export function hookLauncher(name: HookName): string {
   return `#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join } from "node:path/posix";
 
 const require = createRequire(import.meta.url);
 let libEasyRoot;

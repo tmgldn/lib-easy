@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve } from "node:path/posix";
 import { capture } from "../../util/spawn.ts";
 import {
   biomeJson,

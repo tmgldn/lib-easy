@@ -14,11 +14,11 @@ commands:
   test         runs tests once
   watch        runs tests in watch mode
   coverage     runs tests and prints coverage
-  build        runs build (then checks w/ scripts.checkBuild in package.json)
   lint         looks at source code for potential errors
   lintSummary  summarises potential source code errors
   fix          fixes potential errors automatically where safely possible
-  fixUnsafe    fixes potential errors automatically even if risky`);
+  fixUnsafe    fixes potential errors automatically even if risky
+  build        runs build (then checks w/ scripts.checkBuild in package.json)`);
 }
 
 const helpOrVersionCommands = new Set(["version", "help", "-v", "--version", "-h", "--help"]);

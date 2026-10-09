@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve } from "node:path/posix";
 import {
   DEFAULT_CHECK_BUILD,
   entrypointExists,

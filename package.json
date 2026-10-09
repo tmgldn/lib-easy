@@ -18,12 +18,16 @@
   "files": [
     "bin",
     "dist",
+    "template",
     "tsconfig.json",
     "biome.json"
   ],
   "engines": {
-    "node": ">=20.1.0"
+    "node": "^20.11.0 || >=21.2.0"
   },
+  "os": [
+    "!win32"
+  ],
   "license": "CC BY-NC-SA 4.0",
   "keywords": [
     "npm",
@@ -41,7 +45,7 @@
     "check": "biome check",
     "test": "node --test \"src/**/*.test.ts\"",
     "coverage": "node --test --experimental-test-coverage \"src/**/*.test.ts\"",
-    "prepublishOnly": "npm test && npm run build"
+    "prepublishOnly": "lib-easy prePublish"
   },
   "dependencies": {
     "@biomejs/biome": "^2.5.15",

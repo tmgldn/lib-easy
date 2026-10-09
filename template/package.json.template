@@ -1,0 +1,41 @@
+{
+  "name": "XZ_PACKAGE_NAME_ZX",
+  "version": "0.1.0",
+  "type": "module",
+  "licence": "CC BY 4.0",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "XZ_GIT_REPO_URL_ZX"
+  },
+  "author": {
+    "name": "XZ_AUTHOR_NAME_ZX",
+    "email": "XZ_AUTHOR_EMAIL_ZX",
+    "url": "XZ_AUTHOR_URL_ZX"
+  },
+  "bin": {
+    "XZ_PACKAGE_NAME_ZX": "./dist/index.js"
+  },
+  "files": ["dist", "CHANGELOG.md"],
+  "engines": {
+    "node": ">=20.1.0"
+  },
+  "license": "CC BY 4.0",
+  "scripts": {
+    "test": "lib-easy test",
+    "watch": "lib-easy watch",
+    "coverage": "lib-easy coverage",
+    "lint": "lib-easy lint",
+    "lintSummary": "lib-easy lintSummary",
+    "fix": "lib-easy fix",
+    "fixUnsafe": "lib-easy fixUnsafe",
+    "build": "lib-easy build",
+    "checkBuild": "exit 1",
+    "prepublishOnly": "lib-easy prePublish"
+  },
+  "devDependencies": {
+    "lib-easy": "lib-easy-version"
+  }
+}

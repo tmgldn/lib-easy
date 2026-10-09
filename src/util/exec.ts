@@ -4,6 +4,7 @@ import {
   type StdioPipe,
   spawn,
 } from "node:child_process";
+import { COLOUR, Colour, colour } from "./colour.ts";
 
 type Output = Array<["stdout", string] | ["stderr", string]>;
 
@@ -19,14 +20,7 @@ export class CliError extends Error {
 }
 
 export type CliOptions = Omit<SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe>, "stdio">;
-type Capitalise<A extends string> = Capitalize<A>;
 
-const OU = "O" as const;
-const COLOUR = `COL${OU}R` as const;
-const colour = COLOUR.toLowerCase() as Lowercase<typeof COLOUR>;
-const Colour: Capitalise<typeof colour> = (COLOUR[0] + colour.slice(1)) as Capitalise<
-  typeof colour
->;
 const COLOUR_BITS_1 = 4;
 const COLOUR_BITS_2 = 8;
 const COLOUR_BITS_3 = 24;
@@ -54,7 +48,7 @@ function execute(
   args: readonly string[],
   shouldWrite: boolean,
   options?: CliOptions,
-): Promise<{ code: number; output: Output }> {
+): Promise<{ exitCode: number; output: Output }> {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       ...options,
@@ -78,14 +72,14 @@ function execute(
     // the default behaviour for SIGINT and SIGTERM are adequate via inherit - no extra logic needed
     // biome-ignore lint/suspicious/noEmptyBlockStatements: deliberate placeholder noop for ts
     const ref = { onClose: (_: number | null): void => {} };
-    ref.onClose = (code: number | null): void => {
-      if (typeof code === "number") {
-        resolve({ code, output });
+    ref.onClose = (exitCode: number | null): void => {
+      if (typeof exitCode === "number") {
+        resolve({ exitCode, output });
       } else {
         // No exit code means the child process was stopped
         // It's unlikely to be from Ctrl-C, since Ctrl-C SIGINTs the parent process
         // We shall emit a SIGTERM code, but could also be SIGKILL
-        resolve({ code: 143, output });
+        resolve({ exitCode: 143, output });
       }
       child.off("close", ref.onClose);
     };
@@ -149,11 +143,11 @@ async function executeInColour(
     ps = npx(command, args);
   }
 
-  const { code, output } = await ps;
-  if (code) {
-    throw new CliError(code, output);
+  const { exitCode, output } = await ps;
+  if (exitCode) {
+    throw new CliError(exitCode, output);
   }
-  return { code, output };
+  return { exitCode, output };
 }
 
 /**
@@ -190,13 +184,33 @@ export async function readExec(
   command: string,
   args: readonly string[],
   options?: CliOptions,
-): Promise<{ code: number; output: Output }> {
+): Promise<{ exitCode: number; output: Output }> {
   try {
     return await executeInColour(command, args, false, options, 0);
   } catch (error) {
     if (error instanceof CliError) {
-      return { code: error.exitCode, output: error.output };
+      return { exitCode: error.exitCode, output: error.output };
     }
     throw error;
   }
+}
+
+/**
+ * Run a cli command and return its exit code and stdout.
+ *
+ * Ignores stderr and concatenates into a single string
+ */
+export async function stdoutExec(
+  command: string,
+  args: readonly string[],
+  options?: CliOptions,
+): Promise<{ exitCode: number; stdout: string }> {
+  const result = await readExec(command, args, options);
+  return {
+    exitCode: result.exitCode,
+    stdout: result.output
+      .filter(([type]) => type === "stdout")
+      .map(([, stdout]) => stdout)
+      .join(""),
+  };
 }
