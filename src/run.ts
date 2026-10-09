@@ -2,7 +2,8 @@ import { commitMsg } from "./commitMsg/commitMsg.ts";
 import { prePublish } from "./prePublish/prePublish.ts";
 import { prePush } from "./prePush/prePush.ts";
 import { sanityChecks } from "./sanityChecks/sanityChecks.ts";
-import { CliError, exec } from "./util/exec.ts";
+import { CliError } from "./util/error.ts";
+import { exec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
 import { version } from "./util/self.ts";
 
@@ -45,7 +46,7 @@ export async function run(argv: string[]): Promise<number> {
     return 0;
   }
 
-  await sanityChecks(); // can throw
+  await sanityChecks(); // can throw to avoid destructive actions but rarely does
 
   if (command === undefined) {
     printUsage();

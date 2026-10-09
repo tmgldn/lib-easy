@@ -5,8 +5,6 @@ import { exec, stdoutExec } from "../util/exec.ts";
 import { getDirContentsMap, readDirRecursive } from "../util/fs.ts";
 
 export async function sanityChecks(): Promise<void> {
-  console.log("sanityChecks");
-
   const initialDirContentsMap = await getDirContentsMap(".");
 
   if (initialDirContentsMap.has("package.json")) {

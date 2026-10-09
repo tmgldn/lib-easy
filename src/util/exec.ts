@@ -5,19 +5,7 @@ import {
   spawn,
 } from "node:child_process";
 import { COLOUR, Colour, colour } from "./colour.ts";
-
-type Output = Array<["stdout", string] | ["stderr", string]>;
-
-export class CliError extends Error {
-  exitCode: number;
-  output: Output;
-
-  constructor(exitCode: number, output: Output) {
-    super();
-    this.exitCode = exitCode;
-    this.output = output;
-  }
-}
+import { CliError, type Output } from "./error.ts";
 
 export type CliOptions = Omit<SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe>, "stdio">;
 
