@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path/posix";
 import { fileURLToPath } from "node:url";
+import { ExpectedError } from "./error.ts";
 
 export function version(): string {
   let libEasyRoot: string;
@@ -16,7 +17,7 @@ export function version(): string {
     }
     const parent = dirname(dir);
     if (parent === dir) {
-      throw new Error("could not locate the lib-easy package root");
+      throw new ExpectedError("could not locate the lib-easy package root");
     }
     dir = parent;
   }

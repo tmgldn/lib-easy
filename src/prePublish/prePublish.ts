@@ -1,51 +1,384 @@
-import { exec } from "../util/exec.ts";
+/** biome-ignore-all lint/style/noExcessiveLinesPerFile: <explanation> */
+import { lookup } from "node:dns/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path/posix";
+import { parseCommitMessage } from "../commit/commit.ts";
+import { ask } from "../util/ask.ts";
+import { ExpectedError } from "../util/error.ts";
+import { exec, readExec, stdoutExec } from "../util/exec.ts";
+import { readDirRecursive } from "../util/fs.ts";
+import { readGitStatus } from "../util/git.ts";
+import { collectStrings } from "../util/pkgJson.ts";
+import {
+  compareVersions,
+  getNextVersion,
+  strToVersion,
+  type Version,
+  versionToStr,
+} from "../util/version.ts";
 
+const REPORTER_BASE = process.cwd() === join(import.meta.dirname, "../..") ? "." : "lib-easy";
+const CODE_BLOCK_REGEX = /```[A-Za-z_-]* *\n(.*\n)*```/;
+const BADGE_IMAGE_REGEX =
+  /<img [^>]*src="(?:[^"]*badge$\.[^"]*|[^"]*\.svg)"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)/g;
+const WEAK_DEP_VERSION_REGEX = /\*|x|latest|>=?/;
+const GIT_REPO_REGEX = /^git\+https:\/\/.*\.git$/;
+const MIN_COVERAGE = 70;
+const MIN_KEYWORDS = 7;
+const MIN_BADGES = 4;
+const MIN_TEST_BYTES = 400;
+
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: <explanation>
 export async function prePublish(): Promise<void> {
-  await exec("biome", ["ci", "--error-on-warnings"]);
-  // - presence and appropriate usage of key open source files and pkg json fields
-  // - build
-  // - check build
-  // - generate coverage and save
+  if (await lookup("registry.npmjs.org")) {
+    throw new ExpectedError("must be online to publish");
+  }
+
+  const status = await readGitStatus();
+  if (status.branch !== "main") {
+    throw new ExpectedError(`can only release from main (currently on "${status.branch}")`);
+  }
+  if (!status.isClean) {
+    throw new ExpectedError("can only release if local has uncommitted files");
+  }
+  if (status.remotes.length === 0) {
+    throw new ExpectedError("no git remote configured; add one before releasing");
+  }
+  if (status.upstream === null) {
+    throw new ExpectedError("main must track origin/main");
+  }
+  if (status.ahead !== 0 || status.behind !== 0) {
+    throw new ExpectedError("local is not level with remote; push or pull first");
+  }
+  const fetch = await readExec("git", ["fetch", "--all", "--prune"]);
+  if (fetch.exitCode) {
+    throw new ExpectedError("git fetch failed", fetch.output);
+  }
+
+  await exec("npm", ["install"]);
+
+  const audit = await readExec("npm", ["audit"]);
+  if (audit.exitCode) {
+    throw new ExpectedError("npm audit reported problems", audit.output);
+  }
+
+  const pkgJson: Record<string, unknown> = JSON.parse(await readFile("package.json", "utf8"));
+  const pkgJsonVersion = typeof pkgJson.version === "string" ? strToVersion(pkgJson.version) : null;
+  if (pkgJsonVersion === null) {
+    throw new ExpectedError("package.json version is not valid");
+  }
+  if ("main" in pkgJson) {
+    throw new ExpectedError("remove main from package.json");
+  }
+
+  const pkgJsonName = typeof pkgJson.name === "string" ? pkgJson.name : "";
+  if (!pkgJsonName) {
+    throw new ExpectedError("package.json name is not valid");
+  }
+
+  const result = await readExec("npm", ["show", pkgJsonName, "version"]);
+
+  let lastPublishedVersion: Version;
+  if (result.exitCode) {
+    if (!result.output.some(([type, message]) => type === "stderr" && message.includes("E404"))) {
+      throw new ExpectedError(`error when checking the last published version of ${pkgJsonName}`);
+    }
+    lastPublishedVersion = [0, 0, 0, 0, 0];
+  } else {
+    lastPublishedVersion = strToVersion(
+      result.output
+        .filter(([type]) => type === "stdout")
+        .map(([, stdout]) => stdout)
+        .join("")
+        .split("\n")[0]
+        ?.trim() || "",
+    ) ?? [0, 0, 0, 0, 0];
+  }
+
+  // todo: resolveRegistryOwnership
+
+  const comparison = compareVersions(pkgJsonVersion, lastPublishedVersion);
+  if (comparison < 0) {
+    throw new ExpectedError(
+      `package.json version of ${pkgJsonName} () is behind npm` +
+        `\nset to same as npm (${versionToStr(lastPublishedVersion)}) for auto increment` +
+        "\nor ahead to release that version instead",
+    );
+  }
+
+  // ---
+
+  const tags = await readExec("git", ["tag", "--list", "v*"]);
+  if (tags.exitCode !== 0) {
+    throw new ExpectedError("Could not look up git tags", tags.output);
+  }
+
+  const latestTagVersion =
+    tags.output
+      .filter(([type]) => type === "stdout")
+      .map(([, stdout]) => stdout)
+      .join("")
+      .split("\n")
+      .map((line) => strToVersion(line.slice(1)))
+      .filter((v) => v !== null)
+      .sort((a, b) => -compareVersions(a, b))[0] || null;
+
+  const log = await readExec("git", [
+    "--no-pager",
+    "log",
+    "--pretty=format:%H%x1f%B%x1e",
+    ...(latestTagVersion ? [`v${versionToStr(latestTagVersion)}..HEAD`] : []),
+  ]);
+  if (log.exitCode) {
+    throw new ExpectedError("Git log failed", log.output);
+  }
+  const commitsSinceLastTag = log.output
+    .filter(([type]) => type === "stdout")
+    .map(([, stdout]) => stdout)
+    .join("")
+    .split("\x1e")
+    .flatMap((record) => {
+      const trimmed = record.trim();
+      if (trimmed === "") {
+        return [];
+      }
+      const separator = trimmed.indexOf("\x1f");
+      const hash = separator === -1 ? trimmed : trimmed.slice(0, separator);
+      const message = separator === -1 ? "" : trimmed.slice(separator + 1);
+
+      let semver: "patch" | "minor" | "major" = "patch";
+      const { commit, problems } = parseCommitMessage(message);
+      if (commit && problems.length === 0) {
+        if (commit.breaking) {
+          semver = "major";
+        } else if (commit.type === "feat") {
+          semver = "minor";
+        }
+      }
+
+      return [{ hash, message, semver }];
+    });
+
+  const semverVersion = getNextVersion(
+    lastPublishedVersion,
+    commitsSinceLastTag.reduce<"major" | "minor" | "patch">(
+      // this works because major, minor and patch happen to be in alphabetical order
+      (semver, commit) => (commit.semver < semver ? commit.semver : semver),
+      "patch",
+    ),
+  );
+  const shouldUsePkgJsonVersion = compareVersions(pkgJsonVersion, semverVersion) >= 0;
+  if (commitsSinceLastTag.length === 0 && !shouldUsePkgJsonVersion) {
+    throw new ExpectedError(
+      "No commits since last tag, manual change to package.json version to re-publish in a different version",
+    );
+  }
+
+  // calculate coverage
+  const coverageResult = await stdoutExec("node", [
+    "--test",
+    `--test-reporter=${REPORTER_BASE}/reporter.js`,
+    "--experimental-test-coverage",
+    "src/**/*.test.ts",
+  ]);
+  if (coverageResult.exitCode) {
+    throw new Error("Tests passed in preBuild then unexpectedly failed in prePublish");
+  }
+  const coveragePercent = Number.parseInt(coverageResult.stdout, 10);
+  // biome-ignore lint/style/noMagicNumbers: 100 = 100%
+  if (coveragePercent < 0 || coveragePercent > 100 || Number.isNaN(coveragePercent)) {
+    throw new Error(`Coverage output was not expected: ${JSON.stringify(coverageResult.stdout)}`);
+  }
+
+  const versionToRelease = shouldUsePkgJsonVersion ? pkgJsonVersion : semverVersion;
+  const versionToReleaseStr = versionToStr(versionToRelease);
+
+  const majors = commitsSinceLastTag.filter(({ semver }) => semver === "major");
+  const minors = commitsSinceLastTag.filter(({ semver }) => semver === "minor");
+  const patches = commitsSinceLastTag.filter(({ semver }) => semver === "patch");
+
+  const changelogMarkdown = [
+    majors.length > 0
+      ? `# Major changes (breaking)\n\n${[...new Set(majors.map((c) => `- ${c.message}`))].join("\n")}`
+      : "",
+    minors.length > 0
+      ? `# Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
+      : "",
+    patches.length > 0
+      ? `# Other commits\n\n${[...new Set(patches.map((c) => `- ${c.message}`))].join("\n")}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  console.log(`${versionToStr(lastPublishedVersion)} => ${versionToReleaseStr}`);
+  console.log(changelogMarkdown);
+
+  console.log("- do you need to update the readme (e.g. the examples)?");
+
+  const readme = await readFile("docs/SOURCE.md", "utf8");
+  const matchingCodeBlock = readme.match(CODE_BLOCK_REGEX);
+  const warnings: string[] = [];
+  if ("dependencies" in pkgJson) {
+    //
+    const deps = pkgJson.dependencies;
+    if (
+      !(
+        typeof deps === "object" &&
+        deps &&
+        !Array.isArray(deps) &&
+        Object.entries(deps).every(([, value]) => typeof value === "string")
+      )
+    ) {
+      throw new ExpectedError("package.json dependencies is malformed");
+    }
+
+    for (const [key, value] of Object.entries(deps)) {
+      if (!value || WEAK_DEP_VERSION_REGEX.test(value)) {
+        warnings.push(
+          `dependency ${JSON.stringify(key)} is empty or unbounded: ${JSON.stringify(value)}`,
+        );
+      }
+    }
+  }
+  if (coveragePercent < MIN_COVERAGE) {
+    warnings.push(`coverage is low <${MIN_COVERAGE}%`);
+  }
+  if (compareVersions(versionToRelease, [1, 0, 0]) < 0) {
+    warnings.push("this package won't be counted as stable, as it is pre 1.0.0");
+  }
+  if (
+    !(
+      "keywords" in pkgJson &&
+      Array.isArray(pkgJson.keywords) &&
+      pkgJson.keywords.every((val) => typeof val === "string") &&
+      pkgJson.keywords.length >= MIN_KEYWORDS
+    )
+  ) {
+    warnings.push("package.json should have keywords an array of at least seven strings");
+  }
+  if (
+    !(
+      "files" in pkgJson &&
+      Array.isArray(pkgJson.files) &&
+      pkgJson.files.every((val) => typeof val === "string") &&
+      pkgJson.files.length > 0
+    )
+  ) {
+    warnings.push("package.json should have a files string array (non empty)");
+  }
+  if (!("homepage" in pkgJson && typeof pkgJson.homepage === "string")) {
+    warnings.push("package.json should have a homepage");
+  }
+  if (
+    "repository" in pkgJson &&
+    typeof pkgJson.repository === "object" &&
+    pkgJson.repository &&
+    "url" in pkgJson.repository &&
+    typeof pkgJson.repository.url === "string" &&
+    GIT_REPO_REGEX.test(pkgJson.repository.url)
+  ) {
+    if ("homepage" in pkgJson && typeof pkgJson.homepage === "string") {
+      try {
+        const homepageHost = new URL(pkgJson.homepage).hostname;
+        const repoHost = new URL(pkgJson.repository.url.slice("git+".length)).hostname;
+        if (homepageHost === repoHost) {
+          warnings.push("package.json homepage domain is same as repo domain");
+        }
+      } catch {
+        warnings.push("package.json homepage url could not be parsed");
+      }
+    }
+  } else {
+    warnings.push(
+      'package.json should have a "repository" with url in form { "url": "git+https://???.git" }',
+    );
+  }
+  const matches = [...readme.matchAll(BADGE_IMAGE_REGEX)];
+  if (matches.length < MIN_BADGES) {
+    warnings.push(`README source has less then ${MIN_BADGES} badge images`);
+  }
+  await Promise.all(
+    [...collectStrings(pkgJson.exports)].map(async (target) => {
+      const normalised = join(target);
+      const isDist = normalised.startsWith("dist/");
+
+      const code = await readFile(target, "utf8");
+      const lines = code.split("\n");
+      const firstLine = lines[0]?.startsWith("#!") ? lines[1] : lines[0];
+      if (!firstLine?.startsWith("/**")) {
+        warnings.push(
+          `${target} should have a JSDoc comment at the start of the file (either first line, or line after #! line)` +
+            (isDist ? `\nAdd it to dist/${normalised.slice("dist/".length)}` : ""),
+        );
+      }
+      if (!code.includes("@license")) {
+        warnings.push(`${target} should include a comment to @license within the file`);
+      }
+    }),
+  );
+
+  await Promise.all(
+    (await readDirRecursive("src"))
+      .filter((filePath) => filePath.includes(".test."))
+      .map(async (testFile) => {
+        console.log((await stat(testFile)).size);
+      }),
+  );
+
+  // TODO: add warning if not true: non empty export level jsdoc comment on each module export
+
+  const totalTestFileBytes = (
+    await Promise.all(
+      (
+        await readDirRecursive("src")
+      )
+        .filter((filePath) => filePath.includes(".test."))
+        .map(async (testFile) => (await stat(testFile)).size),
+    )
+  ).reduce((a, b) => a + b, 0);
+  if (totalTestFileBytes < MIN_TEST_BYTES) {
+    warnings.push(
+      `Not enough tests (*.test.* files) - expected min ${MIN_TEST_BYTES}B, actual ${totalTestFileBytes}B`,
+    );
+  }
+
+  if (matchingCodeBlock) {
+    console.log(
+      "before releasing, double-check that the example code in the README source is correct:",
+    );
+    console.log((matchingCodeBlock[1] as string).trim());
+  } else {
+    warnings.push("no code block in README source (docs/SOURCE.md)");
+  }
+
+  const answer = (await ask(`release ${versionToReleaseStr}? [N/y]`)).trim().toLowerCase();
+  if (answer !== "y") {
+    throw new ExpectedError("release cancelled");
+  }
+  console.log("releasing...");
+
+  console.log("updating changelog (not implemented)");
   // - update changelog
-  // - update readme.md with dynamic data
+  console.log("updating readme (not implemented)");
+  // - update readme
+  console.log("update the version in package.json");
+  pkgJson.version = versionToReleaseStr;
+  await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
+  console.log("add the release section to CHANGELOG.md (not implemented)");
+  // () => writeChangelogSection(`## v${versionToReleaseStr}`),
+  await exec("git", ["add", "-A"]);
+  await exec("git", ["commit", "-m", `ci: release v${versionToReleaseStr}`]);
+  await exec("git", ["tag", "-a", `v${versionToReleaseStr}`, "-m", versionToReleaseStr]);
+  await exec("git", ["push"]);
+  await exec("git", ["push", "origin", `v${versionToReleaseStr}`]);
+  console.log("if repo is github, generate github release link (not implemented)");
+  // if (typeof pkg.homepage === "string" && pkg.homepage.startsWith("https://github.com/")) {
+  //   console.log("release: prefilled GitHub release link:");
+  //   console.log(
+  //     `${pkg.homepage}/releases/new?tag=v${versionToReleaseStr}&title=v${versionToReleaseStr}&body=${encodeURIComponent(plan.markdown)}`,
+  //   );
+  // }
+
+  console.log(`v${versionToReleaseStr} ready to publish`);
 }
-
-// biome-ignore lint/suspicious/noUnusedExpressions: <explanation>
-`
-- a non-empty file-level JSDoc module doc on the **main entrypoint** (the
-  '"."' export of package.json 'exports').
-  - JSDoc must be a '/** ... */' block adjacent to the declaration; a '//'
-    comment or a blank line between them does not count.
-- the main entrypoint's module doc contains \`\`\`, or an
-  '@example' tag.
-- Export targets are mapped back to source: './dist/src/x.js' resolves to
-  'src/x.ts' (dist path segments stripped, '.js' swapped to '.ts', or
-  'index.ts' appended). If a target resolves to no file, it is skipped.
-- 'version' >= 1.0.0
-- Every JS/TS entrypoint resolved from the package.json 'exports' map must
-  have a non-empty module doc: a '/** ... */' comment as the **first thing in
-  the file** (only a shebang may precede it).
-- At least 80% of the package's exported symbols must have non-empty JSDoc.
-  - JSDoc must be a '/** ... */' block adjacent to the declaration; a '//'
-    comment or a blank line between them does not count. Presumably includes
-    exported types.
-- a root file matching 'changelog' (case-insensitive), optionally '.md'/'.txt'/'.markdown'
-- sum of size of files matching '*.test.*' >= 400 bytes
-- a 'scripts.test' that does not contain npm's 'no test specified' placeholder
-- avoid deps with: '""', '*', 'x', 'latest', '>=', '>0', '>=0', '>=0.0.0'
-- 'homepage' and 'repository' both specified but not same domain host
-- at least 4 different badge image URLs in README
-  - badge is any URL ending in '.svg' or 'badge.' anywhere in it
-`;
-
-// in lib-easy
-// tsconfig.json (no implicit any)
-// biome.json (no implicit export types)
-// template readme logic
-
-// throw if any of {bin,main,exports} cannot resolve to real files
-// ensure everything else
-// install minimum wiring for lib-easy to function, merging where possible, replacing when not
-
-// CHANGELOG.md file
-//  licence banner injection, also shebang injection

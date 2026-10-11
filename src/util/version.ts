@@ -59,7 +59,7 @@ export const versionToStr = (v: Version): string =>
     ? v.join(".")
     : `${v.slice(0, SHORT_VERSION_LENGTH).join(".")}-${CHANNEL_MAP[v[3]]}.${v[4]}`;
 
-export const nextVersion = (prev: Version, change: "major" | "minor" | "patch"): Version => {
+export const getNextVersion = (prev: Version, change: "major" | "minor" | "patch"): Version => {
   if (prev.length === SHORT_VERSION_LENGTH) {
     let delta = [
       change === "major" ? 1 : 0,

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type CommitProblem, parseCommitMessage } from "../old/commit/commit.ts";
+import { type CommitProblem, parseCommitMessage } from "../commit/commit.ts";
 import { ExpectedError } from "../util/error.ts";
 
 function formatProblems(problems: CommitProblem[]): string {
@@ -11,7 +11,7 @@ function formatProblems(problems: CommitProblem[]): string {
 export async function commitMsg(argv: string[]): Promise<void> {
   const [messageFile] = argv;
   if (messageFile === undefined) {
-    throw new Error("commitMsg needs the message file path");
+    throw new ExpectedError("commitMsg needs the message file path");
   }
   const message = await readFile(messageFile, "utf8");
   const { commit, problems } = parseCommitMessage(message);

@@ -1,3 +1,4 @@
+import { ExpectedError } from "./error.ts";
 import { stdoutExec } from "./exec.ts";
 
 export interface GitStatus {
@@ -59,7 +60,7 @@ export async function readGitStatus(): Promise<GitStatus> {
     "--branch",
   ]);
   if (status.exitCode !== 0) {
-    throw new Error("not a git repository (or git failed)");
+    throw new ExpectedError("not a git repository (or git failed)");
   }
   const remotes = (await stdoutExec("git", ["remote"])).stdout
     .split("\n")

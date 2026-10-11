@@ -1,0 +1,75 @@
+import { existsSync } from "node:fs";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path/posix";
+import { ExpectedError } from "../util/error.ts";
+import { exec, readExec } from "../util/exec.ts";
+import { collectStrings } from "../util/pkgJson.ts";
+
+const EXECUTABLE_MODE = 0o755;
+const BUILD_CONFIG = "tsconfig.tmp.json";
+const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist", rootDir: "." };
+
+async function resolveBin(target: string): Promise<void> {
+  const normalised = join(target);
+  if (!normalised.startsWith("dist/")) {
+    throw new ExpectedError(`package.json bin value of ${target} should start with dist/`);
+  }
+  if (!normalised.endsWith("js")) {
+    throw new ExpectedError(`package.json bin value of ${target} should be a js file`);
+  }
+
+  const impliedSource = `${normalised.slice("dist/".length, -"js".length)}ts`;
+  if (!existsSync(impliedSource)) {
+    throw new ExpectedError(`bin "${target}" has no source equivalent ${impliedSource}`);
+  }
+  if (!(await readFile(impliedSource, "utf8")).startsWith("#!")) {
+    throw new ExpectedError(`${impliedSource} must start with a #! line, as "${target}" bin`);
+  }
+  if (!existsSync(normalised)) {
+    throw new ExpectedError(`${normalised} is missing from the build output`);
+  }
+}
+
+export async function build(): Promise<void> {
+  const buildConfig = "tsconfig.json";
+  if (!existsSync(buildConfig)) {
+    throw new ExpectedError("tsconfig.json not found");
+  }
+  const resolved = await readExec("tsc", ["-p", buildConfig, "--showConfig"]);
+  if (resolved.exitCode !== 0) {
+    throw new ExpectedError("Error in tsconfig.json", resolved.output);
+  }
+  const config = JSON.parse(
+    resolved.output
+      .filter(([type]) => type === "stdout")
+      .map(([, str]) => str)
+      .join(""),
+  ) as Record<string, unknown>;
+  config.compilerOptions = {
+    ...(config.compilerOptions as Record<string, unknown> | undefined),
+    ...BUILD_OPTIONS,
+  };
+  await writeFile(BUILD_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
+  try {
+    await exec("tsc", ["-p", BUILD_CONFIG]);
+  } catch (error) {
+    await rm(BUILD_CONFIG, { force: true });
+    throw error;
+  }
+
+  const pkgJson = JSON.parse(await readFile("package.json", "utf8")) as Record<string, unknown>;
+
+  for (const target of collectStrings(pkgJson.exports)) {
+    const normalised = join(target);
+    if (normalised.startsWith("dist/") && normalised.endsWith("js") && !existsSync(normalised)) {
+      throw new ExpectedError(`${normalised} is missing from the build output`);
+    }
+  }
+
+  await Promise.all(
+    [...collectStrings(pkgJson.bin)].map(async (target) => {
+      await resolveBin(target);
+      await chmod(target, EXECUTABLE_MODE);
+    }),
+  );
+}

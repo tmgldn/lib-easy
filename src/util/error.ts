@@ -19,8 +19,19 @@ export class CliError {
 
 export class ExpectedError {
   readonly #message: string;
+  readonly #output: ["stdout" | "stderr", string][];
 
-  constructor(message: string) {
+  constructor(message: string, output: ["stdout" | "stderr", string][] = []) {
     this.#message = message;
+    this.#output = output;
+  }
+
+  print() {
+    for (const [type, str] of this.#output) {
+      process[type].write(str);
+    }
+    if (this.#message) {
+      console.error(this.#message);
+    }
   }
 }

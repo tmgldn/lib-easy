@@ -1,6 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path/posix";
-import { createInterface } from "node:readline";
+import { ask } from "../util/ask.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, stdoutExec } from "../util/exec.ts";
 import { getDirContentsMap, readDirRecursive } from "../util/fs.ts";
@@ -14,10 +14,10 @@ export async function sanityChecks(): Promise<void> {
       data = JSON.parse(await readFile("package.json", "utf8"));
     } catch {
       // biome-ignore lint/style/useErrorCause: error cause is unambiguous
-      throw new Error("package.json is not a valid JSON file.");
+      throw new ExpectedError("package.json is not a valid JSON file.");
     }
     if (typeof data !== "object" || !data || Array.isArray(data)) {
-      throw new Error("package.json data is not a regular object.");
+      throw new ExpectedError("package.json data is not a regular object.");
     }
     if (
       !("devDependencies" in data) ||
@@ -28,7 +28,7 @@ export async function sanityChecks(): Promise<void> {
       typeof data.devDependencies["lib-easy"] !== "string"
     ) {
       throw new ExpectedError(
-        "This directory is not a lib-easy managed repo. Create an empty lib-easy project and manually migrate.",
+        "This directory is not a lib-easy managed repo.\nCreate an empty lib-easy project and manually migrate.",
       );
     }
   }
@@ -111,17 +111,6 @@ async function ensureNpmInstallHasRun(): Promise<void> {
 
 const VARIABLE_REGEX = /XZ_([A-Z]+(?:_[A-Z]+)*)_ZX/g;
 
-function ask(prompt: string): Promise<string> {
-  const readline = createInterface({ input: process.stdin, output: process.stdout });
-  const endsWithSpace = prompt === "" || prompt.endsWith(" ") || prompt.endsWith("\n");
-  return new Promise((resolve) => {
-    readline.question(endsWithSpace ? prompt : `${prompt} `, (answer) => {
-      readline.close();
-      resolve(answer.trim());
-    });
-  });
-}
-
 // one time boilerplate hello world project creation
 async function addBoilerplate(): Promise<void> {
   const templateDir = join(import.meta.dirname, "../../template");
@@ -154,7 +143,7 @@ async function addBoilerplate(): Promise<void> {
   await Promise.all(
     filePaths.map(async ([from, relTo]) => {
       if (!from.endsWith(".template")) {
-        throw new Error(`Expected ${from} to end in .template`);
+        throw new ExpectedError(`Expected ${from} to end in .template`);
       }
       const lastSlashIndex = relTo.lastIndexOf("/");
       if (lastSlashIndex >= 0) {
@@ -167,7 +156,7 @@ async function addBoilerplate(): Promise<void> {
           (_: string, variableName: string) => {
             const replacement = variableMap[variableName];
             if (!replacement) {
-              throw new Error(`Unexpected use of XZ_${variableName}_ZX`);
+              throw new ExpectedError(`Unexpected use of XZ_${variableName}_ZX`);
             }
             return replacement;
           },

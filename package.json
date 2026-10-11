@@ -10,11 +10,13 @@
     "lib-easy": "bin/lib-easy.js",
     "le": "bin/lib-easy.js"
   },
+  "main": "./",
   "exports": {
     ".": "./dist/src/run.js",
     "./package.json": "./package.json",
     "./tsconfig.json": "./tsconfig.json",
-    "./biome.json": "./biome.json"
+    "./biome.json": "./biome.json",
+    "./reporter.js": "./reporter.js"
   },
   "files": [
     "bin",
@@ -45,8 +47,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "biome check",
     "test": "node --test \"src/**/*.test.ts\"",
-    "coverage": "node --test --experimental-test-coverage \"src/**/*.test.ts\"",
-    "prepublishOnly": "lib-easy prePublish"
+    "coverage": "node --test --experimental-test-coverage \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@biomejs/biome": "^2.5.15",

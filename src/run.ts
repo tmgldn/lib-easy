@@ -1,8 +1,9 @@
+import { build } from "./build/build.ts";
 import { commitMsg } from "./commitMsg/commitMsg.ts";
 import { prePublish } from "./prePublish/prePublish.ts";
 import { prePush } from "./prePush/prePush.ts";
 import { sanityChecks } from "./sanityChecks/sanityChecks.ts";
-import { CliError } from "./util/error.ts";
+import { CliError, ExpectedError } from "./util/error.ts";
 import { exec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
 import { version } from "./util/self.ts";
@@ -37,25 +38,23 @@ const BIOME_LINT_ARGS = [
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: unavoidably complex
 export async function run(argv: string[]): Promise<number> {
-  const [command, ...rest] = argv;
-  if (
-    helpOrVersionCommands.has(command ?? "") ||
-    rest.some((arg) => helpOrVersionCommands.has(arg))
-  ) {
-    printUsage();
-    return 0;
-  }
-
-  await sanityChecks(); // can throw to avoid destructive actions but rarely does
-
-  console.log("hi");
-
-  if (command === undefined) {
-    printUsage();
-    return 0;
-  }
-
   try {
+    const [command, ...rest] = argv;
+    if (
+      helpOrVersionCommands.has(command ?? "") ||
+      rest.some((arg) => helpOrVersionCommands.has(arg))
+    ) {
+      printUsage();
+      return 0;
+    }
+
+    await sanityChecks(); // can throw to avoid destructive actions but rarely does
+
+    if (command === undefined) {
+      printUsage();
+      return 0;
+    }
+
     if (command === "test") {
       const testArgs: string[] = [];
       if (rest[0] === "coverage") {
@@ -81,12 +80,20 @@ export async function run(argv: string[]): Promise<number> {
       } else {
         await exec("biome", [...BIOME_LINT_ARGS, "--write"]);
       }
+    } else if (command === "build") {
+      await build();
     } else if (command === "commitMsg") {
       await commitMsg(rest);
     } else if (command === "prePush") {
-      console.log(":)");
       await prePush();
     } else if (command === "prePublish") {
+      // biome-ignore lint/style/noProcessEnv: npm_command marks the re-run inside npm publish
+      if (process?.env?.npm_command !== "publish") {
+        throw new ExpectedError(
+          "Do not run this command directly, or move the script." +
+            "\nIt is used when running `npm publish`",
+        );
+      }
       await prePush();
       await prePublish();
     } else {
@@ -94,11 +101,14 @@ export async function run(argv: string[]): Promise<number> {
       return 1;
     }
   } catch (error) {
-    console.log(">>>");
     if (error instanceof CliError) {
       return error.exitCode;
     }
-    console.error(error);
+    if (error instanceof ExpectedError) {
+      error.print();
+    } else {
+      console.error(error);
+    }
     return 1;
   }
   return 0;
@@ -111,7 +121,7 @@ if (import.meta.main === true) {
       process.exit(code);
     })
     .catch((error: unknown) => {
-      console.error("lib-easy:");
+      console.error("error in lib-easy:");
       console.error(error);
       process.exit(1);
     });
