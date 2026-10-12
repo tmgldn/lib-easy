@@ -252,7 +252,12 @@ export async function prePublish(): Promise<void> {
   console.log(`${lastPublishedVersionStr} => ${versionToReleaseStr}`);
   console.log(changelogMarkdown);
 
-  console.log("- do you need to update the readme (e.g. the examples)?");
+  console.log("");
+
+  console.log(
+    "Before publishing, do you need to update the README template? (docs/SOURCE.md)" +
+      "\n(e.g. the code examples within)",
+  );
 
   const readme = await readFile("docs/SOURCE.md", "utf8");
   const matchingCodeBlock = readme.match(CODE_BLOCK_REGEX);
