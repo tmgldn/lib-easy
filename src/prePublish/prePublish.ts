@@ -115,7 +115,7 @@ export async function prePublish(): Promise<void> {
       .map((line) => line.split("<")[0])
       .map((owner) => (owner ?? "").trim().toLowerCase())
       .filter((owner) => owner !== "");
-    console.log(user, listed);
+    console.log({ user, listed });
     return { owned: listed.includes(user) };
   }
   return;
