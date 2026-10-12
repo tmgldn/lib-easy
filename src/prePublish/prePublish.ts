@@ -84,7 +84,7 @@ export async function prePublish(): Promise<void> {
   let lastPublishedVersion: Version;
   if (result.exitCode) {
     if (!result.output.some(([type, message]) => type === "stderr" && message.includes("E404"))) {
-      console.log({ result });
+      console.log(JSON.stringify(result, null, 2));
       throw new ExpectedError(`error when checking the last published version of ${pkgJsonName}`);
     }
     lastPublishedVersion = [0, 0, 0, 0, 0];
