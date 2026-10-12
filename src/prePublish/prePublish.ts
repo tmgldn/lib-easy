@@ -79,7 +79,7 @@ export async function prePublish(): Promise<void> {
     throw new ExpectedError("package.json name is not valid");
   }
 
-  const result = await readExec("npm", ["show", pkgJsonName, "version"]);
+  const result = await readExec("npm", ["show", pkgJsonName, "version", "--no-offline"]);
 
   let lastPublishedVersion: Version;
   if (result.exitCode) {
