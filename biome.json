@@ -29,7 +29,8 @@
       },
       "style": {
         "useExportsLast": "off",
-        "noTernary": "off"
+        "noTernary": "off",
+        "noUselessElse": "off"
       },
       "complexity": {
         "noExcessiveCognitiveComplexity": {

@@ -30,7 +30,10 @@ const MIN_TEST_BYTES = 400;
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: <explanation>
 export async function prePublish(): Promise<void> {
-  if (await lookup("registry.npmjs.org")) {
+  try {
+    await lookup("registry.npmjs.org");
+  } catch {
+    // biome-ignore lint/style/useErrorCause: error is the heuristic
     throw new ExpectedError("must be online to publish");
   }
 
@@ -96,6 +99,28 @@ export async function prePublish(): Promise<void> {
   }
 
   // todo: resolveRegistryOwnership
+
+  const npmWhoAmI = await stdoutExec("npm", ["whoami"]);
+  if (npmWhoAmI.exitCode) {
+    throw new ExpectedError("Not logged into npm: `npm login`");
+  } else {
+    const user = npmWhoAmI.stdout.trim().toLowerCase();
+    const owners = await stdoutExec("npm", ["owner", "ls", pkgJsonName]);
+    if (owners.exitCode) {
+      throw new ExpectedError(`Could not read the owners of "${pkgJsonName}" on the npm registry`);
+    }
+
+    const listed = owners.stdout
+      .split("\n")
+      .map((line) => line.split("<")[0])
+      .map((owner) => (owner ?? "").trim().toLowerCase())
+      .filter((owner) => owner !== "");
+    console.log(user, listed);
+    return { owned: listed.includes(user) };
+  }
+  return;
+
+  // ---
 
   const comparison = compareVersions(pkgJsonVersion, lastPublishedVersion);
   if (comparison < 0) {
@@ -382,3 +407,11 @@ export async function prePublish(): Promise<void> {
 
   console.log(`v${versionToReleaseStr} ready to publish`);
 }
+
+await prePublish().catch((arg) => {
+  if (arg instanceof ExpectedError) {
+    arg.print();
+  } else {
+    console.log(arg);
+  }
+});

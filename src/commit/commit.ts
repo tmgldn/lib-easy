@@ -240,7 +240,3 @@ export function parseCommitMessage(message: string): {
     problems: [],
   };
 }
-
-export function formatProblems(problems: CommitProblem[]): string {
-  return problems.map((item) => `${item.line + 1}:${item.colStart + 1} ${item.message}`).join("\n");
-}
