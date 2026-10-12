@@ -10,7 +10,6 @@
     "lib-easy": "bin/lib-easy.js",
     "le": "bin/lib-easy.js"
   },
-  "main": "./",
   "exports": {
     ".": "./dist/src/run.js",
     "./package.json": "./package.json",
