@@ -103,7 +103,7 @@ export async function prePublish(): Promise<void> {
     throw new ExpectedError("Not logged into npm: `npm login`");
   } else {
     const user = npmWhoAmI.stdout.trim().toLowerCase();
-    const owners = await readExec("npm", ["owner", "ls", pkgJsonName]);
+    const owners = await readExec("npm", ["owner", "ls", pkgJsonName, "--no-offline"]);
     if (owners.exitCode) {
       // Could not read the npm owners, so lets assume its a new package
       console.log(JSON.stringify(owners, null, 2));
