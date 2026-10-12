@@ -86,7 +86,7 @@ export async function prePublish(): Promise<void> {
     if (!result.output.some(([type, message]) => type === "stderr" && message.includes("E404"))) {
       throw new ExpectedError(`error when checking the last published version of ${pkgJsonName}`);
     }
-    lastPublishedVersion = [0, 0, 0, 0, 0];
+    lastPublishedVersion = [-1, 0, 0, 0, 0];
   } else {
     lastPublishedVersion = strToVersion(
       result.output
@@ -95,8 +95,12 @@ export async function prePublish(): Promise<void> {
         .join("")
         .split("\n")[0]
         ?.trim() || "",
-    ) ?? [0, 0, 0, 0, 0];
+    ) ?? [-1, 0, 0, 0, 0];
   }
+  const lastPublishedVersionStr =
+    lastPublishedVersion.join("") === "-10000"
+      ? "(unpublished)"
+      : versionToStr(lastPublishedVersion);
 
   const npmWhoAmI = await stdoutExec("npm", ["whoami"]);
   if (npmWhoAmI.exitCode) {
@@ -105,7 +109,7 @@ export async function prePublish(): Promise<void> {
     const user = npmWhoAmI.stdout.trim().toLowerCase();
     const owners = await readExec("npm", ["owner", "ls", pkgJsonName, "--no-offline"]);
     if (owners.exitCode) {
-      if (lastPublishedVersion.join("") !== "00000") {
+      if (lastPublishedVersionStr !== "(unpublished)") {
         throw new ExpectedError(
           "Unexpected error when attempting to look up package owners",
           owners.output,
@@ -239,13 +243,13 @@ export async function prePublish(): Promise<void> {
       ? `# Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
       : "",
     patches.length > 0
-      ? `# Other commits\n\n${[...new Set(patches.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `# Fixes and internal changes\n\n${[...new Set(patches.map((c) => `- ${c.message}`))].join("\n")}`
       : "",
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  console.log(`${versionToStr(lastPublishedVersion)} => ${versionToReleaseStr}`);
+  console.log(`${lastPublishedVersionStr} => ${versionToReleaseStr}`);
   console.log(changelogMarkdown);
 
   console.log("- do you need to update the readme (e.g. the examples)?");
