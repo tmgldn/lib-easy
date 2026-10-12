@@ -237,19 +237,19 @@ export async function prePublish(): Promise<void> {
 
   const changelogMarkdown = [
     majors.length > 0
-      ? `# Major changes (breaking)\n\n${[...new Set(majors.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Major changes (breaking)\n\n${[...new Set(majors.map((c) => `- ${c.message}`))].join("\n")}`
       : "",
     minors.length > 0
-      ? `# Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
       : "",
     patches.length > 0
-      ? `# Fixes and internal changes\n\n${[...new Set(patches.filter((c) => c.message.includes(":")).map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Fixes and internal changes\n\n${[...new Set(patches.filter((c) => c.message.includes(":")).map((c) => `- ${c.message}`))].join("\n")}`
       : "",
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  console.log(`${lastPublishedVersionStr} => ${versionToReleaseStr}`);
+  console.log(`${lastPublishedVersionStr} => ${versionToReleaseStr}\n`);
   console.log(changelogMarkdown);
 
   console.log("");
@@ -313,6 +313,7 @@ export async function prePublish(): Promise<void> {
   if (!("homepage" in pkgJson && typeof pkgJson.homepage === "string")) {
     warnings.push("package.json should have a homepage");
   }
+  let repoHost = "";
   if (
     "repository" in pkgJson &&
     typeof pkgJson.repository === "object" &&
@@ -324,7 +325,7 @@ export async function prePublish(): Promise<void> {
     if ("homepage" in pkgJson && typeof pkgJson.homepage === "string") {
       try {
         const homepageHost = new URL(pkgJson.homepage).hostname;
-        const repoHost = new URL(pkgJson.repository.url.slice("git+".length)).hostname;
+        repoHost = new URL(pkgJson.repository.url.slice("git+".length)).hostname;
         if (homepageHost === repoHost) {
           warnings.push("package.json homepage domain is same as repo domain");
         }
@@ -361,14 +362,6 @@ export async function prePublish(): Promise<void> {
     }),
   );
 
-  await Promise.all(
-    (await readDirRecursive("src"))
-      .filter((filePath) => filePath.includes(".test."))
-      .map(async (testFile) => {
-        console.log((await stat(testFile)).size);
-      }),
-  );
-
   // TODO: add warning if not true: non empty export level jsdoc comment on each module export
 
   const totalTestFileBytes = (
@@ -395,35 +388,66 @@ export async function prePublish(): Promise<void> {
     warnings.push("no code block in README source (docs/SOURCE.md)");
   }
 
-  const answer = (await ask(`release ${versionToReleaseStr}? [N/y]`)).trim().toLowerCase();
+  const answer = (await ask(`\nRelease ${versionToReleaseStr}? [N/y]`)).trim().toLowerCase();
   if (answer !== "y") {
     throw new ExpectedError("release cancelled");
   }
   console.log("releasing...");
 
-  console.log("updating changelog (not implemented)");
-  // - update changelog
-  console.log("updating readme (not implemented)");
-  // - update readme
-  console.log("update the version in package.json");
-  pkgJson.version = versionToReleaseStr;
-  await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
-  console.log("add the release section to CHANGELOG.md (not implemented)");
-  // () => writeChangelogSection(`## v${versionToReleaseStr}`),
-  await exec("git", ["add", "-A"]);
-  await exec("git", ["commit", "-m", `ci: release v${versionToReleaseStr}`]);
-  await exec("git", ["tag", "-a", `v${versionToReleaseStr}`, "-m", versionToReleaseStr]);
-  await exec("git", ["push"]);
-  await exec("git", ["push", "origin", `v${versionToReleaseStr}`]);
-  console.log("if repo is github, generate github release link (not implemented)");
-  // if (typeof pkg.homepage === "string" && pkg.homepage.startsWith("https://github.com/")) {
-  //   console.log("release: prefilled GitHub release link:");
-  //   console.log(
-  //     `${pkg.homepage}/releases/new?tag=v${versionToReleaseStr}&title=v${versionToReleaseStr}&body=${encodeURIComponent(plan.markdown)}`,
-  //   );
-  // }
+  // biome-ignore lint/complexity/noUselessLoneBlockStatements: group of file changes
+  {
+    console.log("updating changelog");
+    let prevChangelog: string;
+    try {
+      prevChangelog = (await readFile("CHANGELOG.md", "utf8")).trim();
+    } catch {
+      prevChangelog = "";
+    }
 
-  console.log(`v${versionToReleaseStr} ready to publish`);
+    const [_, ...prevChangelogSections] = prevChangelog.split("\n## ");
+
+    console.log(
+      `# Changelog\n\n${[
+        `v${versionToReleaseStr}\n\n${changelogMarkdown}`,
+        ...prevChangelogSections,
+      ]
+        .map((section) => `\n## ${section.trim()}`)
+        .join("\n\n")}`,
+    );
+
+    await writeFile("CHANGELOG.md", [
+      prevChangelog.length
+        ? [
+            ///
+          ]
+        : [],
+    ]);
+
+    console.log("updating readme (not implemented)");
+    // - update readme
+    console.log("update the version in package.json");
+    pkgJson.version = versionToReleaseStr;
+    await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
+    console.log("add the release section to CHANGELOG.md (not implemented)");
+  }
+  // biome-ignore lint/complexity/noUselessLoneBlockStatements: group of git changes
+  {
+    await exec("git", ["add", "-A"]);
+    await exec("git", ["commit", "-m", `ci: release v${versionToReleaseStr}`]);
+    await exec("git", ["tag", "-a", `v${versionToReleaseStr}`, "-m", versionToReleaseStr]);
+    await exec("git", ["push"]);
+    await exec("git", ["push", "origin", `v${versionToReleaseStr}`]);
+
+    console.log("if repo is github, generate github release link");
+    if (repoHost === "github.com") {
+      console.log("Prefilled GitHub release link:");
+      console.log(
+        `${pkgJson.homepage}/releases/new?tag=v${versionToReleaseStr}&title=v${versionToReleaseStr}&body=${encodeURIComponent(changelogMarkdown)}`,
+      );
+    }
+  }
+
+  console.log(`\nv${versionToReleaseStr} ready to publish!\n`);
 }
 
 await prePublish().catch((arg) => {
@@ -433,3 +457,23 @@ await prePublish().catch((arg) => {
     console.log(arg);
   }
 });
+
+// const versionToReleaseStr = '1.0.0';
+// const changelogMarkdown =
+
+// console.log("updating changelog");
+// let prevChangelog: string
+// try {
+//   prevChangelog = (await readFile('CHANGELOG.md', 'utf8')).trim()
+// } catch {
+//   prevChangelog = ''
+// }
+
+// const [_, ...prevChangelogSections] = prevChangelog.split('\n## ')
+
+// console.log(`# Changelog\n\n${
+//   [
+//     `v${versionToReleaseStr}\n\n${changelogMarkdown}`,
+//     ...prevChangelogSections
+//   ].map(section => `\n## ${section.trim()}`).join('\n\n')
+// }`)
