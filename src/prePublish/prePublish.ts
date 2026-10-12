@@ -105,8 +105,12 @@ export async function prePublish(): Promise<void> {
     const user = npmWhoAmI.stdout.trim().toLowerCase();
     const owners = await readExec("npm", ["owner", "ls", pkgJsonName, "--no-offline"]);
     if (owners.exitCode) {
-      // Could not read the npm owners, so lets assume its a new package
-      console.log(JSON.stringify(owners, null, 2));
+      if (lastPublishedVersion.join("") !== "00000") {
+        throw new ExpectedError(
+          "Unexpected error when attempting to look up package owners",
+          owners.output,
+        );
+      }
     } else {
       const listed = owners.output
         .filter(([type]) => type === "stdout")
@@ -118,7 +122,10 @@ export async function prePublish(): Promise<void> {
         .filter((owner) => owner !== "");
 
       if (!listed.includes(user)) {
-        throw new ExpectedError("You do not have permission to release this package");
+        throw new ExpectedError(
+          "You do not have permission to release this package",
+          owners.output,
+        );
       }
     }
   }
