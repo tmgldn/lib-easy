@@ -243,7 +243,7 @@ export async function prePublish(): Promise<void> {
       ? `# Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
       : "",
     patches.length > 0
-      ? `# Fixes and internal changes\n\n${[...new Set(patches.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `# Fixes and internal changes\n\n${[...new Set(patches.filter((c) => c.message.includes(":")).map((c) => `- ${c.message}`))].join("\n")}`
       : "",
   ]
     .filter(Boolean)
