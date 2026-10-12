@@ -18,7 +18,6 @@ export async function commitMsg(argv: string[]): Promise<void> {
   if (commit === null || problems.length > 0) {
     console.error("commit message rejected:");
     console.error(formatProblems(problems));
-    // biome-ignore lint/security/noSecrets: the conventional commit grammar, not a credential
     throw new ExpectedError('commitMsg: expected "<type>[scope][!]: <description>"');
   }
 }

@@ -28,6 +28,7 @@
     "lint": "le lint",
     "fix": "le fix",
     "build": "le build",
+    "checkBuild": "node --test \"dist/*.test.js\"",
     "prepublishOnly": "le prePublish"
   },
   "devDependencies": {

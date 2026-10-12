@@ -3,16 +3,15 @@ import { dirname, join } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 import { ExpectedError } from "./error.ts";
 
-export function version(): string {
-  let libEasyRoot: string;
+/** Walk up from this module to find the lib-easy package root (works from src/ and dist/src/) */
+export function libEasyRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const pkgJson = join(dir, "package.json");
     if (existsSync(pkgJson)) {
       const parsed = JSON.parse(readFileSync(pkgJson, "utf8")) as { name?: string };
       if (parsed.name === "lib-easy") {
-        libEasyRoot = dir;
-        break;
+        return dir;
       }
     }
     const parent = dirname(dir);
@@ -21,7 +20,9 @@ export function version(): string {
     }
     dir = parent;
   }
+}
 
-  const pkgJson = readFileSync(join(libEasyRoot, "package.json"), "utf8");
+export function version(): string {
+  const pkgJson = readFileSync(join(libEasyRoot(), "package.json"), "utf8");
   return (JSON.parse(pkgJson) as { version?: string }).version ?? "0.0.0";
 }

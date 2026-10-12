@@ -7,9 +7,9 @@ import { collectStrings } from "../util/pkgJson.ts";
 
 const EXECUTABLE_MODE = 0o755;
 const BUILD_CONFIG = "tsconfig.tmp.json";
-const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist", rootDir: "." };
+const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist" };
 
-async function resolveBin(target: string): Promise<void> {
+async function resolveBin(target: string, rootDir: string): Promise<void> {
   const normalised = join(target);
   if (!normalised.startsWith("dist/")) {
     throw new ExpectedError(`package.json bin value of ${target} should start with dist/`);
@@ -18,7 +18,7 @@ async function resolveBin(target: string): Promise<void> {
     throw new ExpectedError(`package.json bin value of ${target} should be a js file`);
   }
 
-  const impliedSource = `${normalised.slice("dist/".length, -"js".length)}ts`;
+  const impliedSource = join(rootDir, `${normalised.slice("dist/".length, -"js".length)}ts`);
   if (!existsSync(impliedSource)) {
     throw new ExpectedError(`bin "${target}" has no source equivalent ${impliedSource}`);
   }
@@ -31,13 +31,14 @@ async function resolveBin(target: string): Promise<void> {
 }
 
 export async function build(): Promise<void> {
-  const buildConfig = "tsconfig.json";
-  if (!existsSync(buildConfig)) {
+  // projects with hand-tuned build configs (like lib-easy itself) get priority
+  const buildConfig = ["tsconfig.build.json", "tsconfig.json"].find((path) => existsSync(path));
+  if (buildConfig === undefined) {
     throw new ExpectedError("tsconfig.json not found");
   }
   const resolved = await readExec("tsc", ["-p", buildConfig, "--showConfig"]);
   if (resolved.exitCode !== 0) {
-    throw new ExpectedError("Error in tsconfig.json", resolved.output);
+    throw new ExpectedError(`Error in ${buildConfig}`, resolved.output);
   }
   const config = JSON.parse(
     resolved.output
@@ -45,10 +46,15 @@ export async function build(): Promise<void> {
       .map(([, str]) => str)
       .join(""),
   ) as Record<string, unknown>;
-  config.compilerOptions = {
+  const compilerOptions: Record<string, unknown> = {
     ...(config.compilerOptions as Record<string, unknown> | undefined),
     ...BUILD_OPTIONS,
   };
+  config.compilerOptions = compilerOptions;
+  const rootDir =
+    typeof compilerOptions.rootDir === "string" && compilerOptions.rootDir !== ""
+      ? compilerOptions.rootDir
+      : ".";
   await writeFile(BUILD_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
   try {
     await exec("tsc", ["-p", BUILD_CONFIG]);
@@ -56,6 +62,7 @@ export async function build(): Promise<void> {
     await rm(BUILD_CONFIG, { force: true });
     throw error;
   }
+  await rm(BUILD_CONFIG, { force: true });
 
   const pkgJson = JSON.parse(await readFile("package.json", "utf8")) as Record<string, unknown>;
 
@@ -68,8 +75,19 @@ export async function build(): Promise<void> {
 
   await Promise.all(
     [...collectStrings(pkgJson.bin)].map(async (target) => {
-      await resolveBin(target);
+      await resolveBin(target, rootDir);
       await chmod(target, EXECUTABLE_MODE);
     }),
   );
+
+  // optional project-defined build verification, e.g. smoke-testing the output
+  const scripts =
+    typeof pkgJson.scripts === "object" &&
+    pkgJson.scripts !== null &&
+    !Array.isArray(pkgJson.scripts)
+      ? (pkgJson.scripts as Record<string, unknown>)
+      : null;
+  if (scripts !== null && typeof scripts.checkBuild === "string") {
+    await exec("npm", ["run", "checkBuild"]);
+  }
 }

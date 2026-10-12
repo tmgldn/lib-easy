@@ -4,7 +4,7 @@ import { prePublish } from "./prePublish/prePublish.ts";
 import { prePush } from "./prePush/prePush.ts";
 import { sanityChecks } from "./sanityChecks/sanityChecks.ts";
 import { CliError, ExpectedError } from "./util/error.ts";
-import { exec } from "./util/exec.ts";
+import { exec, readExec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
 import { version } from "./util/self.ts";
 
@@ -36,7 +36,11 @@ const BIOME_LINT_ARGS = [
   "--max-diagnostics=none",
 ] as const;
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: unavoidably complex
+/** knip is optional third-party tooling; only use it when it is installed */
+async function knipIsAvailable(): Promise<boolean> {
+  return !(await readExec("knip", ["--version"])).exitCode;
+}
+
 export async function run(argv: string[]): Promise<number> {
   try {
     const [command, ...rest] = argv;
@@ -68,7 +72,9 @@ export async function run(argv: string[]): Promise<number> {
         ...BIOME_LINT_ARGS,
         ...(rest[0] === "summary" ? ["--reporter=summary"] : []),
       ]);
-      await exec("knip");
+      if (await knipIsAvailable()) {
+        await exec("knip");
+      }
     } else if (command === "fix") {
       if (rest[0] === "unsafe") {
         if ((await readGitStatus()).hasUnstaged) {
@@ -76,18 +82,21 @@ export async function run(argv: string[]): Promise<number> {
           return 1;
         }
         await exec("biome", [...BIOME_LINT_ARGS, "--write", "--unsafe"]);
-        await exec("knip", ["--fix"]);
+        if (await knipIsAvailable()) {
+          await exec("knip", ["--fix"]);
+        }
       } else {
         await exec("biome", [...BIOME_LINT_ARGS, "--write"]);
       }
     } else if (command === "build") {
       await build();
+    } else if (command === "preCommit") {
+      await exec("biome", [...BIOME_LINT_ARGS]);
     } else if (command === "commitMsg") {
       await commitMsg(rest);
     } else if (command === "prePush") {
       await prePush();
     } else if (command === "prePublish") {
-      // biome-ignore lint/style/noProcessEnv: npm_command marks the re-run inside npm publish
       if (process?.env?.npm_command !== "publish") {
         throw new ExpectedError(
           "Do not run this command directly, or move the script." +

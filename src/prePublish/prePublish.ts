@@ -1,4 +1,4 @@
-/** biome-ignore-all lint/style/noExcessiveLinesPerFile: <explanation> */
+/** biome-ignore-all lint/style/noExcessiveLinesPerFile: prePublish is a single sequential release flow */
 import { lookup } from "node:dns/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { readDirRecursive } from "../util/fs.ts";
 import { readGitStatus } from "../util/git.ts";
 import { collectStrings } from "../util/pkgJson.ts";
+import { libEasyRoot } from "../util/self.ts";
 import {
   compareVersions,
   getNextVersion,
@@ -19,10 +20,10 @@ import {
   versionToStr,
 } from "../util/version.ts";
 
-const REPORTER_BASE = process.cwd() === join(import.meta.dirname, "../..") ? "." : "lib-easy";
-const CODE_BLOCK_REGEX = /```(?:[jt]s|(?:java|type)script)* *\n(.*\n)*```/;
+const REPORTER_PATH = join(libEasyRoot(), "reporter.js");
+const CODE_BLOCK_REGEX = /```(?:[jt]s|(?:java|type)script)\n([\s\S]*?)\n```/;
 const BADGE_IMAGE_REGEX =
-  /<img [^>]*src="(?:[^"]*badge$\.[^"]*|[^"]*\.svg)"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)/g;
+  /<img [^>]*src="(?:[^"]*badge$\.[^"]*|[^"]*\.svg)"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)|XZX_BADGE_[A-Z]+_ZXZ/g;
 const WEAK_DEP_VERSION_REGEX = /\*|x|latest|>=?/;
 const GIT_REPO_REGEX = /^git\+https:\/\/.*\.git$/;
 const README_VARIABLE_REGEX = /XZX_([A-Z]+(?:_[A-Z]+)*)_ZXZ/g;
@@ -31,12 +32,10 @@ const MIN_KEYWORDS = 7;
 const MIN_BADGES = 4;
 const MIN_TEST_BYTES = 400;
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: <explanation>
 export async function prePublish(): Promise<void> {
   try {
     await lookup("registry.npmjs.org");
   } catch {
-    // biome-ignore lint/style/useErrorCause: error is the heuristic
     throw new ExpectedError("must be online to publish");
   }
 
@@ -45,7 +44,7 @@ export async function prePublish(): Promise<void> {
     throw new ExpectedError(`can only release from main (currently on "${status.branch}")`);
   }
   if (!status.isClean) {
-    throw new ExpectedError("can only release if local has uncommitted files");
+    throw new ExpectedError("can only release if local has no uncommitted files");
   }
   if (status.remotes.length === 0) {
     throw new ExpectedError("no git remote configured; add one before releasing");
@@ -93,11 +92,13 @@ export async function prePublish(): Promise<void> {
   const result = await readExec("npm", ["show", pkgJsonName, "version", "--no-offline"]);
 
   let lastPublishedVersion: Version;
+  let unpublished = false;
   if (result.exitCode) {
     if (!result.output.some(([type, message]) => type === "stderr" && message.includes("E404"))) {
       throw new ExpectedError(`error when checking the last published version of ${pkgJsonName}`);
     }
-    lastPublishedVersion = [-1, 0, 0, 0, 0];
+    unpublished = true;
+    lastPublishedVersion = [0, 0, 0];
   } else {
     lastPublishedVersion = strToVersion(
       result.output
@@ -106,12 +107,11 @@ export async function prePublish(): Promise<void> {
         .join("")
         .split("\n")[0]
         ?.trim() || "",
-    ) ?? [-1, 0, 0, 0, 0];
+    ) ?? [0, 0, 0];
   }
-  const lastPublishedVersionStr =
-    lastPublishedVersion.join("") === "-10000"
-      ? "(unpublished)"
-      : versionToStr(lastPublishedVersion);
+  const lastPublishedVersionStr = unpublished
+    ? "(unpublished)"
+    : versionToStr(lastPublishedVersion);
 
   const npmWhoAmI = await stdoutExec("npm", ["whoami"]);
   if (npmWhoAmI.exitCode) {
@@ -237,19 +237,27 @@ export async function prePublish(): Promise<void> {
   }
 
   // calculate coverage
-  const coverageResult = await stdoutExec("node", [
+  const coverageResult = await readExec("node", [
     "--test",
-    `--test-reporter=${REPORTER_BASE}/reporter.js`,
+    `--test-reporter=${REPORTER_PATH}`,
     "--experimental-test-coverage",
     "src/**/*.test.ts",
   ]);
   if (coverageResult.exitCode) {
-    throw new Error("Tests passed in preBuild then unexpectedly failed in prePublish");
+    throw new ExpectedError(
+      "coverage run in prePublish unexpectedly failed (tests passed earlier)",
+      coverageResult.output,
+    );
   }
-  const coveragePercent = Number.parseInt(coverageResult.stdout, 10);
-  // biome-ignore lint/style/noMagicNumbers: 100 = 100%
+  const coveragePercent = Number.parseInt(
+    coverageResult.output
+      .filter(([type]) => type === "stdout")
+      .map(([, stdout]) => stdout)
+      .join(""),
+    10,
+  );
   if (coveragePercent < 0 || coveragePercent > 100 || Number.isNaN(coveragePercent)) {
-    throw new Error(`Coverage output was not expected: ${JSON.stringify(coverageResult.stdout)}`);
+    throw new Error(`Coverage output was not expected: ${JSON.stringify(coverageResult.output)}`);
   }
 
   const versionToRelease = shouldUsePkgJsonVersion ? pkgJsonVersion : semverVersion;
@@ -418,7 +426,23 @@ export async function prePublish(): Promise<void> {
     warnings.push("no typescript/javascript code block in README source (docs/SOURCE.md)");
   }
 
-  const dryRun = await readExec("npm", ["publish", "--dry-run", "--loglevel", "info"]);
+  if (warnings.length > 0) {
+    console.log("warnings:");
+    for (const warning of warnings) {
+      console.log(`- ${warning}`);
+    }
+    console.log("");
+  }
+
+  // --ignore-scripts: this dry run is only for the package size report, and
+  // running scripts here would re-enter prepublishOnly (i.e. this very flow)
+  const dryRun = await readExec("npm", [
+    "publish",
+    "--dry-run",
+    "--ignore-scripts",
+    "--loglevel",
+    "info",
+  ]);
   if (dryRun.exitCode) {
     throw new ExpectedError("npm publish --dry-run failed", dryRun.output);
   }
@@ -489,7 +513,7 @@ export async function prePublish(): Promise<void> {
         }),
     );
   };
-  writeReadme();
+  await writeReadme();
   pkgJson.version = versionToReleaseStr;
   await writeFile("package.json", `${JSON.stringify(pkgJson, null, 2)}\n`);
 

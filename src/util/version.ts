@@ -43,7 +43,7 @@ export const compareVersions = (a: Version, b: Version): number => {
     a[1] - b[1] ||
     a[2] - b[2] ||
     (a[3] || Number.MAX_SAFE_INTEGER) - (b[3] || Number.MAX_SAFE_INTEGER) ||
-    (a[4] || 0) - (b[3] || 0);
+    (a[4] || 0) - (b[4] || 0);
   if (value > 1) {
     return 1;
   }

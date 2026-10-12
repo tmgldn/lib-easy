@@ -14,7 +14,6 @@ type ColourFlag = 0 | "1";
 function getColourFlag(): ColourFlag {
   const colourDepth: number =
     process.stdout.isTTY && process.stderr.isTTY ? process.stdout[`get${Colour}Depth`]() : 1;
-  // biome-ignore lint/style/noMagicNumbers: i.e. 4-bit colour
   if (colourDepth >= 4) {
     return "1";
   }
@@ -32,7 +31,6 @@ function execute(
     const child = spawn(command, args, {
       ...options,
       stdio: ["inherit", "pipe", "pipe"],
-      // biome-ignore lint/style/noProcessEnv: necessary for this
       env: { ...process.env, ...options?.env },
     });
     const output: Output = [];
@@ -49,7 +47,6 @@ function execute(
       output.push(["stderr", data.toString()]);
     });
     // the default behaviour for SIGINT and SIGTERM are adequate via inherit - no extra logic needed
-    // biome-ignore lint/suspicious/noEmptyBlockStatements: deliberate placeholder noop for ts
     const ref = { onClose: (_: number | null): void => {} };
     ref.onClose = (exitCode: number | null): void => {
       if (typeof exitCode === "number") {
@@ -89,7 +86,6 @@ function createNpx(colourFlag: ColourFlag, shouldWrite: boolean, options: CliOpt
 /**
  * Appends the necessary flags and env variables to enable colour/ansi output when needed.
  */
-// biome-ignore lint/complexity/useMaxParams: not exposed - used only to deduplicate logic below
 async function executeInColour(
   command: string,
   args: readonly string[],

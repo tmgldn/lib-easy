@@ -1,10 +1,10 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path/posix";
 import { ask } from "../util/ask.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { getDirContentsMap, readDirRecursive } from "../util/fs.ts";
-import { version } from "../util/self.ts";
+import { libEasyRoot, version } from "../util/self.ts";
 
 export async function sanityChecks(): Promise<void> {
   const initialDirContentsMap = await getDirContentsMap(".");
@@ -14,7 +14,6 @@ export async function sanityChecks(): Promise<void> {
     try {
       data = JSON.parse(await readFile("package.json", "utf8"));
     } catch {
-      // biome-ignore lint/style/useErrorCause: error cause is unambiguous
       throw new ExpectedError("package.json is not a valid JSON file.");
     }
     if (typeof data !== "object" || !data || Array.isArray(data)) {
@@ -59,28 +58,31 @@ export async function sanityChecks(): Promise<void> {
 }
 
 const DEFAULT_HOOKS_DIR = ".git/hooks";
+const HOOK_NAMES = ["pre-commit", "pre-push", "commit-msg"] as const;
+const EXECUTABLE_MODE = 0o755;
+
 async function ensureGitHooksInstalled(): Promise<void> {
-  await stdoutExec("git", ["config", "unset", "core.hooksPath"]);
+  await stdoutExec("git", ["config", "--unset", "core.hooksPath"]);
   await mkdir(DEFAULT_HOOKS_DIR, { recursive: true });
   const dirContentsMap = await getDirContentsMap(DEFAULT_HOOKS_DIR);
   await Promise.all(
-    ["pre-commit", "pre-push", "commit-msg"].map(async (hookName) => {
+    HOOK_NAMES.map(async (hookName) => {
+      const relativePath = `${DEFAULT_HOOKS_DIR}/${hookName}`;
       const entry = dirContentsMap.get(hookName);
-      if (entry) {
-        const relativePath = `${DEFAULT_HOOKS_DIR}/${entry.name}`;
-        if (!entry.isFile()) {
-          await unlink(relativePath);
-        }
-        if (!(await readFile(relativePath, "utf8")).includes("lib-easy")) {
-          await writeFile(
-            relativePath,
-            `#!/bin/sh\nnpm exec --quiet --offline -- lib-easy ${hookName.replace(
-              /-([^-])/g,
-              (_, c) => c.toUpperCase(),
-            )} "$@"`,
-          );
-        }
+      if (entry && !entry.isFile()) {
+        await unlink(relativePath);
       }
+      const existing = entry?.isFile() ? await readFile(relativePath, "utf8") : "";
+      if (!existing.includes("lib-easy")) {
+        await writeFile(
+          relativePath,
+          `#!/bin/sh\nnpm exec --quiet --offline -- lib-easy ${hookName.replace(
+            /-([^-])/g,
+            (_, c) => c.toUpperCase(),
+          )} "$@"`,
+        );
+      }
+      await chmod(relativePath, EXECUTABLE_MODE);
     }),
   );
 }
@@ -118,19 +120,21 @@ const VARIABLE_REGEX = /XZ_([A-Z]+(?:_[A-Z]+)*)_ZX/g;
 
 // one time boilerplate hello world project creation
 async function addBoilerplate(): Promise<void> {
-  const templateDir = join(import.meta.dirname, "../../template");
+  const templateDir = join(libEasyRoot(), "template");
 
   const variableMap: Record<string, string> = {
-    // biome-ignore lint/style/useNamingConvention: necessary
     LIB_EASY_VERSION:
       JSON.parse(await readFile("package.json", "utf8")).devDependencies?.["lib-easy"] ?? version(),
-    // biome-ignore lint/style/useNamingConvention: necessary
-    GIT_REPO_URL: "...",
   };
-  for (const variableName of ["PACKAGE_NAME", "AUTHOR_NAME", "AUTHOR_EMAIL", "AUTHOR_URL"]) {
+  for (const variableName of [
+    "PACKAGE_NAME",
+    "AUTHOR_NAME",
+    "AUTHOR_EMAIL",
+    "AUTHOR_URL",
+    "GIT_REPO_URL",
+  ]) {
     let answer: string;
     do {
-      // biome-ignore lint/performance/noAwaitInLoops: necessary, waiting for user input
       answer = await ask(`${variableName.replaceAll("_", " ").toLowerCase()}?\n>`);
     } while (!answer.trim());
     variableMap[variableName] = answer;
