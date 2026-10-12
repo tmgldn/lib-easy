@@ -115,9 +115,14 @@ export async function prePublish(): Promise<void> {
       .map((line) => line.split("<")[0])
       .map((owner) => (owner ?? "").trim().toLowerCase())
       .filter((owner) => owner !== "");
-    console.log({ user, listed });
-    return { owned: listed.includes(user) };
+
+    if (!listed.includes(user)) {
+      throw new ExpectedError("You do not have permission to release this package");
+    }
   }
+
+  console.log(npmWhoAmI);
+
   return;
 
   // ---
