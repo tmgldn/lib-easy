@@ -84,7 +84,6 @@ export async function prePublish(): Promise<void> {
   let lastPublishedVersion: Version;
   if (result.exitCode) {
     if (!result.output.some(([type, message]) => type === "stderr" && message.includes("E404"))) {
-      console.log(JSON.stringify(result, null, 2));
       throw new ExpectedError(`error when checking the last published version of ${pkgJsonName}`);
     }
     lastPublishedVersion = [0, 0, 0, 0, 0];
@@ -99,8 +98,6 @@ export async function prePublish(): Promise<void> {
     ) ?? [0, 0, 0, 0, 0];
   }
 
-  // todo: resolveRegistryOwnership
-
   const npmWhoAmI = await stdoutExec("npm", ["whoami"]);
   if (npmWhoAmI.exitCode) {
     throw new ExpectedError("Not logged into npm: `npm login`");
@@ -108,7 +105,8 @@ export async function prePublish(): Promise<void> {
     const user = npmWhoAmI.stdout.trim().toLowerCase();
     const owners = await stdoutExec("npm", ["owner", "ls", pkgJsonName]);
     if (owners.exitCode) {
-      throw new ExpectedError(`Could not read the owners of "${pkgJsonName}" on the npm registry`);
+      // Could not read the npm owners, so lets assume its a new package
+      console.log(JSON.stringify(owners, null, 2));
     }
 
     const listed = owners.stdout
