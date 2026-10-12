@@ -18,9 +18,9 @@
   "bin": {
     "XZ_PACKAGE_NAME_ZX": "./dist/index.js"
   },
-  "files": ["dist", "docs", "CHANGELOG.md"],
+  "files": ["dist", "docs/badges", "CHANGELOG.md"],
   "engines": {
-    "node": ">=20.1.0"
+    "node": "^20.11.0 || >=21.2.0"
   },
   "license": "CC BY 4.0",
   "scripts": {

@@ -2,8 +2,9 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path/posix";
 import { ask } from "../util/ask.ts";
 import { ExpectedError } from "../util/error.ts";
-import { exec, stdoutExec } from "../util/exec.ts";
+import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { getDirContentsMap, readDirRecursive } from "../util/fs.ts";
+import { version } from "../util/self.ts";
 
 export async function sanityChecks(): Promise<void> {
   const initialDirContentsMap = await getDirContentsMap(".");
@@ -50,6 +51,7 @@ export async function sanityChecks(): Promise<void> {
   if (initialDirContentsMap.size === 0) {
     // one time install of boilerplate
     await addBoilerplate();
+    console.log("New project initialised");
   }
 
   await ensureNpmInstallHasRun();
@@ -105,7 +107,10 @@ async function ensureNpmHooksInstalled(): Promise<void> {
 
 async function ensureNpmInstallHasRun(): Promise<void> {
   if ((await stdoutExec("lib-easy", ["help"])).exitCode) {
-    await exec("npm", ["install"]);
+    const install = await readExec("npm", ["install"]);
+    if (install.exitCode) {
+      throw new ExpectedError("npm install failed", install.output);
+    }
   }
 }
 
@@ -116,18 +121,13 @@ async function addBoilerplate(): Promise<void> {
   const templateDir = join(import.meta.dirname, "../../template");
 
   const variableMap: Record<string, string> = {
-    // biome-ignore lint/style/useNamingConvention: necessary. no try-catch bc previously checked
-    LIB_EASY_VERSION: JSON.parse(await readFile("package.json", "utf8")).devDependencies[
-      "lib-easy"
-    ],
+    // biome-ignore lint/style/useNamingConvention: necessary
+    LIB_EASY_VERSION:
+      JSON.parse(await readFile("package.json", "utf8")).devDependencies?.["lib-easy"] ?? version(),
+    // biome-ignore lint/style/useNamingConvention: necessary
+    GIT_REPO_URL: "...",
   };
-  for (const variableName of [
-    "PACKAGE_NAME",
-    "AUTHOR_NAME",
-    "AUTHOR_EMAIL",
-    "AUTHOR_URL",
-    "GIT_REPO_URL",
-  ]) {
+  for (const variableName of ["PACKAGE_NAME", "AUTHOR_NAME", "AUTHOR_EMAIL", "AUTHOR_URL"]) {
     let answer: string;
     do {
       // biome-ignore lint/performance/noAwaitInLoops: necessary, waiting for user input
