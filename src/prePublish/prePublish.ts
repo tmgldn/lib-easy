@@ -130,18 +130,13 @@ export async function prePublish(): Promise<void> {
     }
   }
 
-  console.log(npmWhoAmI);
-
-  return;
-
   // ---
 
   const comparison = compareVersions(pkgJsonVersion, lastPublishedVersion);
   if (comparison < 0) {
     throw new ExpectedError(
-      `package.json version of ${pkgJsonName} () is behind npm` +
-        `\nset to same as npm (${versionToStr(lastPublishedVersion)}) for auto increment` +
-        "\nor ahead to release that version instead",
+      `package.json version of ${pkgJsonName} (${pkgJsonVersion}) is behind npm (${versionToStr(lastPublishedVersion)})` +
+        "\nset to same as npm for auto increment (or further ahead to manually select a version)",
     );
   }
 
