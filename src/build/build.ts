@@ -79,15 +79,4 @@ export async function build(): Promise<void> {
       await chmod(target, EXECUTABLE_MODE);
     }),
   );
-
-  // optional project-defined build verification, e.g. smoke-testing the output
-  const scripts =
-    typeof pkgJson.scripts === "object" &&
-    pkgJson.scripts !== null &&
-    !Array.isArray(pkgJson.scripts)
-      ? (pkgJson.scripts as Record<string, unknown>)
-      : null;
-  if (scripts !== null && typeof scripts.checkBuild === "string") {
-    await exec("npm", ["run", "checkBuild"]);
-  }
 }

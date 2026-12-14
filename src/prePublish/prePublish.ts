@@ -194,6 +194,9 @@ export async function prePublish(): Promise<void> {
       const separator = trimmed.indexOf("\x1f");
       const hash = separator === -1 ? trimmed : trimmed.slice(0, separator);
       const message = separator === -1 ? "" : trimmed.slice(separator + 1);
+      // changelog entries use only the header line: the body may contain
+      // trailers such as Co-Authored-By which should not be listed
+      const header = message.split("\n")[0] ?? message;
 
       let semver: "patch" | "minor" | "major" = "patch";
       const { commit, problems } = parseCommitMessage(message);
@@ -205,13 +208,14 @@ export async function prePublish(): Promise<void> {
         }
       }
 
-      return [{ hash, message, semver }];
+      return [{ hash, header, message, semver }];
     });
 
   const semverVersion = getNextVersion(
     lastPublishedVersion,
     commitsSinceLastTag.reduce<"major" | "minor" | "patch">(
       // this works because major, minor and patch happen to be in alphabetical order
+      // biome-ignore lint/complexity/useMathMinMax: Math.min does not accept strings
       (semver, commit) => (commit.semver < semver ? commit.semver : semver),
       "patch",
     ),
@@ -269,13 +273,13 @@ export async function prePublish(): Promise<void> {
 
   const changelogMarkdown = [
     majors.length > 0
-      ? `### Major changes (breaking)\n\n${[...new Set(majors.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Major changes (breaking)\n\n${[...new Set(majors.map((c) => `- ${c.header}`))].join("\n")}`
       : "",
     minors.length > 0
-      ? `### Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Feature updates\n\n${[...new Set(minors.map((c) => `- ${c.header}`))].join("\n")}`
       : "",
     patches.length > 0
-      ? `### Fixes and internal changes\n\n${[...new Set(patches.filter((c) => c.message.includes(":")).map((c) => `- ${c.message}`))].join("\n")}`
+      ? `### Fixes and internal changes\n\n${[...new Set(patches.filter((c) => c.header.includes(":")).map((c) => `- ${c.header}`))].join("\n")}`
       : "",
   ]
     .filter(Boolean)
@@ -476,7 +480,7 @@ export async function prePublish(): Promise<void> {
     "CHANGELOG.md",
     `# Changelog\n${[`v${versionToReleaseStr}\n\n${changelogMarkdown}`, ...prevChangelogSections]
       .map((section) => `\n## ${section.trim()}`)
-      .join("\n")}`,
+      .join("\n")}\n`,
   );
 
   // README
@@ -510,7 +514,8 @@ export async function prePublish(): Promise<void> {
           }
 
           return replacement;
-        }),
+        }) +
+        "\n",
     );
   };
   await writeReadme();

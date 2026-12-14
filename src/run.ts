@@ -18,7 +18,7 @@ commands:
   test [watch|coverage]     runs tests [in watch mode|printing coverage]
   lint [summary]            looks at source code for potential errors [and summarises them]
   fix [unsafe]              fixes potential errors automatically [even if it is a risky fix]
-  build                     runs build (then checks w/ scripts.checkBuild in package.json)
+  build                     compiles code ready for distribution
 
 examples:
   (npx) lib-easy            (initialises new project or checks existing)
