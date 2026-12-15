@@ -61,15 +61,14 @@ export const versionToStr = (v: Version): string =>
 
 export const getNextVersion = (prev: Version, change: "major" | "minor" | "patch"): Version => {
   if (prev.length === SHORT_VERSION_LENGTH) {
-    let delta = [
-      change === "major" ? 1 : 0,
-      change === "minor" ? 1 : 0,
-      change === "patch" ? 1 : 0,
-    ] as const;
-    if (prev[0] === 0 && change === "major") {
-      delta = [0, 1, 0];
+    if (change === "major") {
+      // 0.x.y: breaking changes bump minor instead, per semver convention
+      return prev[0] === 0 ? [0, prev[1] + 1, 0] : [prev[0] + 1, 0, 0];
     }
-    return [prev[0] + delta[0], prev[1] + delta[1], prev[2] + delta[2]];
+    if (change === "minor") {
+      return [prev[0], prev[1] + 1, 0];
+    }
+    return [prev[0], prev[1], prev[2] + 1];
   }
   return [prev[0], prev[1], prev[2], prev[3], prev[4] + 1];
 };
