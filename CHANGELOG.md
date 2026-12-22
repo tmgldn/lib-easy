@@ -8,7 +8,7 @@
 - add the `libEasySource` package.json contract: lib-easy hard-refuses to run when a project is one major behind, and refuses two or more majors behind with one-at-a-time advice
 - the licence badge now shows only its value, taken from package.json `license`
 - requires node `^22.18.0 || >=23.6.0` (native TypeScript stripping loads `docs/badges.config.ts` resolvers)
-- hook commands are namespaced as imposed entry points: `le npm-hook prepublishOnly` and `le git-hook pre-push|pre-commit|commit-msg` replace `prePublish`/`prePush`/`preCommit`/`commitMsg`; the 0→1 migration rewrites script values
+- hook commands are namespaced as imposed entry points: `le npm-hook prepublishOnly` and `le git-hook pre-push|pre-commit|commit-msg` replace `prePublish`/`prePush`/`preCommit`/`commitMsg`; the 0→1 migration rewrites script values, and hook scripts are re-asserted on every run so stale commands self-heal
 - prePublish hard-requires `"type": "module"` and an exports map (ESM-only projects)
 - remove the shipped default badges config and the `lib-easy/badges.config` export: built-in badges are internal code, project configs are additive-only with reserved built-in keys, and resolvers take no context argument
 - badge measurements are lazy and on demand — coverage and install size are computed only when a badge uses them, exposed as memoized functions from `lib-easy/measurements`; the prePublish low-coverage warning is removed

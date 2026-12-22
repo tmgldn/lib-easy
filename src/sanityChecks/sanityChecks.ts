@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rename, unlink } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path/posix";
 import { ask } from "../util/ask.ts";
 import { ExpectedError } from "../util/error.ts";
@@ -81,64 +81,33 @@ async function ensureReadmeReadOnly(): Promise<void> {
 const DEFAULT_HOOKS_DIR = ".git/hooks";
 const HOOK_NAMES = ["pre-commit", "pre-push", "commit-msg"] as const;
 const EXECUTABLE_MODE = 0o755;
-const HOOK_BACKUP_SUFFIX = ".lib-easy-orig";
-
-/**
- * The hook script installed into the effective hooks directory. Self-guarding so it
- * is safe to share through a common core.hooksPath: outside lib-easy managed
- * repositories it exits 0 without running anything. A foreign hook that occupied the
- * path is backed up to <hook>.lib-easy-orig and chained after lib-easy's command.
- */
-export function renderHookScript(command: string, hooksDir: string, hookName: string): string {
-  const backupPath = `${hooksDir}/${hookName}${HOOK_BACKUP_SUFFIX}`;
-  return `#!/bin/sh
-# Installed by lib-easy. Safe to share via a common core.hooksPath: no-op outside
-# lib-easy managed repositories. Foreign hooks are chained from ${HOOK_BACKUP_SUFFIX}.
-node -e "try { const p = JSON.parse(require('fs').readFileSync('package.json', 'utf8')); process.exit(p.devDependencies && typeof p.devDependencies['lib-easy'] === 'string' ? 0 : 1); } catch { process.exit(1); }" || exit 0
-npm exec --quiet --offline -- lib-easy ${command} "$@" || exit $?
-if [ -x "${backupPath}" ]; then
-  "${backupPath}" "$@"
-fi
-`;
+/** The hook script lib-easy installs: plain invocation, no self-guard, no backup chaining. */
+export function renderHookScript(hookName: string): string {
+  return `#!/bin/sh\nnpm exec --quiet --offline -- lib-easy git-hook ${hookName} "$@"`;
 }
 
+/**
+ * lib-easy owns these three hook files, opinionated as in the published version:
+ * any core.hooksPath is unset so hooks always live in .git/hooks, and foreign
+ * content is overwritten without backup or chaining. The script is re-asserted
+ * on every run when it differs, so upgrades refresh stale hooks.
+ */
 export async function ensureGitHooksInstalled(): Promise<void> {
-  // resolve the directory git actually uses, honouring core.hooksPath (local > global);
-  // relative paths resolve against the working tree root, where hooks run
-  const resolved = await stdoutExec("git", ["rev-parse", "--git-path", "hooks"]);
-  const hooksDir =
-    resolved.exitCode === 0 && resolved.stdout.trim() !== ""
-      ? resolved.stdout.trim()
-      : DEFAULT_HOOKS_DIR;
-  await mkdir(hooksDir, { recursive: true });
-  const dirContentsMap = await getDirContentsMap(hooksDir);
+  await stdoutExec("git", ["config", "--unset", "core.hooksPath"]);
+  await mkdir(DEFAULT_HOOKS_DIR, { recursive: true });
+  const dirContentsMap = await getDirContentsMap(DEFAULT_HOOKS_DIR);
   await Promise.all(
     HOOK_NAMES.map(async (hookName) => {
-      const hookPath = `${hooksDir}/${hookName}`;
-      const backupPath = `${hookPath}${HOOK_BACKUP_SUFFIX}`;
+      const hookPath = `${DEFAULT_HOOKS_DIR}/${hookName}`;
       const entry = dirContentsMap.get(hookName);
       if (entry && !entry.isFile()) {
-        await unlink(hookPath);
+        await rm(hookPath, { recursive: true, force: true });
       }
+      const script = renderHookScript(hookName);
       const existing = entry?.isFile() ? await readFile(hookPath, "utf8") : "";
-      const command = `git-hook ${hookName}`;
-      const script = renderHookScript(command, hooksDir, hookName);
-      if (existing === script) {
-        await chmod(hookPath, EXECUTABLE_MODE);
-        return;
+      if (existing !== script) {
+        await writeFileAtomic(hookPath, script);
       }
-      if (existing !== "") {
-        if (!dirContentsMap.has(`${hookName}${HOOK_BACKUP_SUFFIX}`)) {
-          // preserve whatever occupied the path before the first overwrite
-          await rename(hookPath, backupPath);
-        } else if (!existing.includes("lib-easy")) {
-          console.log(
-            `cannot install the lib-easy ${hookName} hook: a foreign hook occupies ${hookPath} and a backup already exists`,
-          );
-          return;
-        }
-      }
-      await writeFileAtomic(hookPath, script);
       await chmod(hookPath, EXECUTABLE_MODE);
     }),
   );

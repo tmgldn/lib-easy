@@ -1,19 +1,23 @@
-import { match } from "node:assert/strict";
+import { deepStrictEqual, match } from "node:assert/strict";
 import { test } from "node:test";
 import { renderHookScript } from "./sanityChecks.ts";
 
-test("hook script is self-guarding and chains backed-up foreign hooks", () => {
-  const script = renderHookScript("git-hook pre-push", ".git/hooks", "pre-push");
+test("hook script is the plain opinionated lib-easy invocation", () => {
+  const script = renderHookScript("pre-push");
   match(script, /^#!\/bin\/sh\n/);
-  match(script, /no-op outside\n# lib-easy managed repositories/);
-  match(script, /devDependencies\['lib-easy'\]/);
-  match(script, /npm exec --quiet --offline -- lib-easy git-hook pre-push "\$@" \|\| exit \$\?/);
-  match(script, /if \[ -x "\.git\/hooks\/pre-push\.lib-easy-orig" \]; then/);
-  match(script, /"\.git\/hooks\/pre-push\.lib-easy-orig" "\$@"/);
+  match(script, /npm exec --quiet --offline -- lib-easy git-hook pre-push "\$@"/);
+  // no self-guard wrapper and no backup chaining
+  deepStrictEqual(script.includes("devDependencies"), false);
+  deepStrictEqual(script.includes("lib-easy-orig"), false);
 });
 
-test("hook script embeds the resolved hooks directory", () => {
-  const script = renderHookScript("git-hook commit-msg", "/abs/hooks", "commit-msg");
-  match(script, /lib-easy git-hook commit-msg/);
-  match(script, /"\/abs\/hooks\/commit-msg\.lib-easy-orig"/);
+test("hook script uses the verbatim hook name for each hook", () => {
+  deepStrictEqual(
+    renderHookScript("pre-commit"),
+    '#!/bin/sh\nnpm exec --quiet --offline -- lib-easy git-hook pre-commit "$@"',
+  );
+  deepStrictEqual(
+    renderHookScript("commit-msg"),
+    '#!/bin/sh\nnpm exec --quiet --offline -- lib-easy git-hook commit-msg "$@"',
+  );
 });
