@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { dirSize, parseUnpackedSize, productionDeps } from "./installSize.ts";
+import { dirSize, formatSize, parseUnpackedSize, productionDeps } from "./installSize.ts";
 
 test("parseUnpackedSize parses npm view output shapes", () => {
   deepStrictEqual(parseUnpackedSize("[\n  120779\n]\n"), 120779);
@@ -71,4 +71,14 @@ test("dirSize sums files, excluding nested node_modules and symlinks", async () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("formatSize formats byte counts for the size badge", () => {
+  deepStrictEqual(formatSize(987), "987B");
+  deepStrictEqual(formatSize(999), "999B");
+  deepStrictEqual(formatSize(1000), "1kB");
+  deepStrictEqual(formatSize(1500), "1.5kB");
+  deepStrictEqual(formatSize(23114), "23.1kB");
+  deepStrictEqual(formatSize(1_000_000), "1MB");
+  deepStrictEqual(formatSize(1_500_000), "1.5MB");
 });

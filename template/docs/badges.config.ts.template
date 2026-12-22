@@ -1,0 +1,26 @@
+// Optional custom badges for this project. lib-easy loads this file when
+// generating README.md; delete it to use the built-in badges only.
+//
+// Keys are camelCase and match their placeholders by conversion:
+// DYN_BADGE_MY_BADGE_DYN in docs/SOURCE.md matches myBadge here.
+//
+// Resolvers take no arguments. Import what you need yourself: package.json via
+// node:fs, your own data via fetch, or lib-easy's exposed measurements:
+//   import { coveragePercent, installSize, pkgJson } from "lib-easy/measurements";
+//
+// Built-in keys are reserved and cannot be redefined here:
+// npm, types, dependencies, size, licence, coverage.
+//
+// Example (uncomment to use):
+// export default {
+//   downloads: {
+//     resolve: async () => {
+//       const response = await fetch("https://api.example.com/downloads");
+//       return String((await response.json()).weekly);
+//     },
+//     label: "dl/wk",
+//     alt: "dl",
+//   },
+// };
+
+export default {};

@@ -5,10 +5,20 @@ import { ExpectedError } from "./error.ts";
 import { readExec } from "./exec.ts";
 import { writeFileAtomic } from "./fs.ts";
 import { gitDir } from "./git.ts";
-import { formatSize } from "./readme.ts";
 
 const CACHE_FILE = "lib-easy-size-cache.json";
 const NODE_MODULES_MARKER = "node_modules/";
+
+/** Format a byte count the way the size badge displays it, e.g. 987B, 23.1kB, 1.5MB. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1000) {
+    return `${bytes}B`;
+  }
+  if (bytes < 1_000_000) {
+    return `${Number((bytes / 1000).toFixed(1))}kB`;
+  }
+  return `${Number((bytes / 1_000_000).toFixed(1))}MB`;
+}
 
 export interface DepRef {
   name: string;

@@ -23,14 +23,12 @@ The remaining commands are imposed entry points rather than things you type your
 
 ## Custom badges
 
-New projects get a README generated from `docs/SOURCE.md`, with badges. Projects can add their own badges, or override the built-in ones, in `docs/badges.config.mts`; project entries merge over lib-easy's defaults:
+New projects get a README generated from `docs/SOURCE.md`, with badges, plus a commented `docs/badges.config.ts` example. Projects add their own badges there; keys are camelCase and match their placeholders by conversion (`DYN_BADGE_MY_BADGE_DYN` matches `myBadge`). Resolvers take no arguments, so import what you need — your own data via `fetch`, package.json via `node:fs`, or lib-easy's exposed measurements (`coveragePercent()`, `installSize()`, `pkgJson()` from `lib-easy/measurements`). Built-in badge keys are reserved and cannot be redefined:
 
 ```ts
-import type { BadgeContext } from "lib-easy/badges.config";
-
 export default {
   downloads: {
-    resolve: async (_ctx: BadgeContext) => {
+    resolve: async () => {
       const response = await fetch("https://api.example.com/downloads");
       return String((await response.json()).weekly);
     },

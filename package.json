@@ -15,7 +15,7 @@
     "./tsconfig.json": "./tsconfig.json",
     "./biome.json": "./biome.json",
     "./reporter.js": "./reporter.js",
-    "./badges.config": "./dist/badges.config.mjs"
+    "./measurements": "./dist/src/util/measurements.js"
   },
   "files": [
     "bin",

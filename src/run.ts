@@ -10,6 +10,8 @@ import { exec, readExec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
 import { version } from "./util/self.ts";
 
+export type { BadgeEntry, BadgeResolver } from "./util/badges.ts";
+
 function printUsage() {
   console.log(`lib-easy@${version()}
 usage:

@@ -9,10 +9,9 @@ import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { readDirRecursive, writeFileAtomic } from "../util/fs.ts";
 import { readGitStatus } from "../util/git.ts";
-import { getInstallSize } from "../util/installSize.ts";
 import { collectStrings, writePkgJson } from "../util/pkgJson.ts";
 import { assertPrepushRan } from "../util/prepushState.ts";
-import { generateReadme, measureCoveragePercent, readGeneratedReadme } from "../util/readme.ts";
+import { generateReadme, readGeneratedReadme } from "../util/readme.ts";
 import {
   compareVersions,
   getNextVersion,
@@ -22,11 +21,10 @@ import {
 } from "../util/version.ts";
 
 const CODE_BLOCK_REGEX = /```(?:[jt]s|(?:java|type)script)\n([\s\S]*?)\n```/;
-const BADGE_IMAGE_REGEX =
-  /<img [^>]*src="[^"]*\.svg"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)|DYN_BADGE_[A-Z]+_DYN/g;
+export const BADGE_IMAGE_REGEX =
+  /<img [^>]*src="[^"]*\.svg"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)|DYN_BADGE_[A-Z]+(?:_[A-Z]+)*_DYN/g;
 const WEAK_DEP_VERSION_REGEX = /\*|x|latest|>=?/;
 const GIT_REPO_REGEX = /^git\+https:\/\/.*\.git$/;
-const MIN_COVERAGE = 70;
 const MIN_KEYWORDS = 7;
 const MIN_BADGES = 4;
 const MIN_TEST_BYTES = 400;
@@ -253,9 +251,6 @@ export async function prePublish(): Promise<void> {
     throw new ExpectedError("README.md is missing; it is generated from docs/SOURCE.md");
   }
 
-  // calculate coverage
-  const coveragePercent = await measureCoveragePercent();
-
   const versionToRelease = shouldUsePkgJsonVersion ? pkgJsonVersion : semverVersion;
   const versionToReleaseStr = versionToStr(versionToRelease);
 
@@ -311,9 +306,6 @@ export async function prePublish(): Promise<void> {
         );
       }
     }
-  }
-  if (coveragePercent < MIN_COVERAGE) {
-    warnings.push(`coverage is low <${MIN_COVERAGE}%`);
   }
   if (compareVersions(versionToRelease, [1, 0, 0]) < 0) {
     warnings.push("this package won't be counted as stable, as it is pre 1.0.0");
@@ -441,12 +433,8 @@ export async function prePublish(): Promise<void> {
     await writeFileAtomic("CHANGELOG.md", plan.content);
   }
 
-  // README + badges (README.md is left read-only); one pack, size badge slightly stale by design
-  await generateReadme({
-    version: versionToReleaseStr,
-    coveragePercent,
-    packageSize: await getInstallSize(),
-  });
+  // README + badges (README.md is left read-only); measurements are lazy, on demand by badge
+  await generateReadme({ version: versionToReleaseStr });
   pkgJson.version = versionToReleaseStr;
   await writePkgJson(pkgJson);
 
