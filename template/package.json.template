@@ -28,7 +28,7 @@
     "lint": "le lint",
     "fix": "le fix",
     "build": "le build",
-    "prepublishOnly": "le prePublish"
+    "prepublishOnly": "le npm-hook prepublishOnly"
   },
   "devDependencies": {
     "lib-easy": "INIT_LIB_EASY_VERSION_INIT"

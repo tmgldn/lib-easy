@@ -121,7 +121,7 @@ export async function ensureGitHooksInstalled(): Promise<void> {
         await unlink(hookPath);
       }
       const existing = entry?.isFile() ? await readFile(hookPath, "utf8") : "";
-      const command = hookName.replace(/-([^-])/g, (_, c) => c.toUpperCase());
+      const command = `git-hook ${hookName}`;
       const script = renderHookScript(command, hooksDir, hookName);
       if (existing === script) {
         await chmod(hookPath, EXECUTABLE_MODE);
@@ -157,9 +157,9 @@ async function ensureNpmHooksInstalled(): Promise<void> {
     pkgJson.scripts &&
     !Array.isArray(pkgJson.scripts)
   ) {
-    pkgJson.scripts = { ...pkgJson.scripts, prepublishOnly: "le prePublish" };
+    pkgJson.scripts = { ...pkgJson.scripts, prepublishOnly: "le npm-hook prepublishOnly" };
   } else {
-    pkgJson.scripts = { prepublishOnly: "le prePublish" };
+    pkgJson.scripts = { prepublishOnly: "le npm-hook prepublishOnly" };
   }
   await writePkgJson(pkgJson);
 }
@@ -246,7 +246,7 @@ async function ensureBasicLibEasyScriptsEnabled(): Promise<void> {
     fix: "le fix",
     build: "le build",
     ...rest,
-    prepublishOnly: "le prePublish",
+    prepublishOnly: "le npm-hook prepublishOnly",
   };
 
   // using mutation swaps scripts out in place, preserving the rest of the package.json keys order

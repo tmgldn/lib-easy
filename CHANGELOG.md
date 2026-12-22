@@ -8,11 +8,14 @@
 - add the `libEasySource` package.json contract: lib-easy hard-refuses to run when a project is one major behind, and refuses two or more majors behind with one-at-a-time advice
 - the licence badge now shows only its value, taken from package.json `license`
 - requires node `^22.18.0 || >=23.6.0` (native TypeScript stripping loads `badges.config.mts` resolvers)
+- hook commands are namespaced as imposed entry points: `le npm-hook prepublishOnly` and `le git-hook pre-push|pre-commit|commit-msg` replace `prePublish`/`prePush`/`preCommit`/`commitMsg`; the 0→1 migration rewrites script values
+- prePublish hard-requires `"type": "module"` and an exports map (ESM-only projects)
 
 ### Feature updates
 
 - add `lib-easy upgrade`: recursively upgrades one major at a time via npm, migrating, running sanity checks and committing each step, then runs the full check suite
 - add `docs/badges.config.mts`: projects define custom badges (sync or async resolvers over a context of package.json plus measured values) and can override built-ins; lib-easy ships a default `badges.config.mts`
+- the size badge now shows install size: the package's own unpacked size plus every production dependency's registry unpacked size, cached per name@version in .git/lib-easy-size-cache.json (falling back to the installed directory); pill label renamed to `install size`
 - README.md is kept read-only and regenerated on pre-push together with the badges, auto-committed
 - releases verify via a fingerprint that the pre-push checks ran on the exact released state
 - the pre-push hook no-ops during a release push

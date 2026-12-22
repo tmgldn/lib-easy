@@ -81,37 +81,6 @@ export async function measureCoveragePercent(): Promise<number> {
   return coveragePercent;
 }
 
-/** Measure the package size via a dry-run pack: no registry check, no publish, no scripts. */
-export async function getPackageSize(): Promise<string> {
-  // --ignore-scripts: packing must not re-enter lib-easy hooks (e.g. prepublishOnly)
-  const result = await readExec("npm", ["pack", "--dry-run", "--ignore-scripts", "--json"]);
-  if (result.exitCode) {
-    throw new ExpectedError("npm pack --dry-run failed", result.output);
-  }
-  const stdout = result.output
-    .filter(([type]) => type === "stdout")
-    .map(([, text]) => text)
-    .join("");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    throw new ExpectedError("could not parse npm pack output", result.output);
-  }
-  // npm outputs either an array of pack results or an object keyed by package name
-  const entry: unknown = Array.isArray(parsed)
-    ? parsed[0]
-    : typeof parsed === "object" && parsed !== null
-      ? Object.values(parsed)[0]
-      : undefined;
-  const size =
-    typeof entry === "object" && entry !== null && "size" in entry ? entry.size : undefined;
-  if (typeof size !== "number") {
-    throw new ExpectedError("could not read package size from npm pack output", result.output);
-  }
-  return formatSize(size);
-}
-
 /**
  * Regenerate README.md and docs/badges/*.svg from docs/SOURCE.md and package.json.
  * README.md is left read-only. Returns true when any file changed.

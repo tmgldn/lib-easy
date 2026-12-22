@@ -4,6 +4,7 @@ import { join } from "node:path/posix";
 import { ExpectedError } from "./error.ts";
 import { stdoutExec } from "./exec.ts";
 import { readDirRecursive, writeFileAtomic } from "./fs.ts";
+import { gitDir } from "./git.ts";
 
 const STATE_FILE = "lib-easy-prepush.json";
 
@@ -15,15 +16,6 @@ interface PrepushState {
 
 function sha256(content: string): string {
   return createHash("sha256").update(content).digest("hex");
-}
-
-async function gitDir(): Promise<string> {
-  const resolved = await stdoutExec("git", ["rev-parse", "--git-dir"]);
-  const dir = resolved.stdout.trim();
-  if (resolved.exitCode !== 0 || dir === "") {
-    throw new ExpectedError("could not locate the git directory");
-  }
-  return dir;
 }
 
 /**
@@ -90,7 +82,7 @@ export async function assertPrepushRan(): Promise<void> {
   if (stored === null || stored.fingerprint !== fingerprint) {
     throw new ExpectedError(
       "pre-push checks have not run for the current state" +
-        "\nrun `le prePush` or `git push` first, then re-run npm publish",
+        "\nrun `git push` (or `le git-hook pre-push`) first, then re-run npm publish",
     );
   }
 }

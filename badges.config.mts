@@ -31,7 +31,10 @@ export default {
   npm: (ctx: BadgeContext) => `v${ctx.version}`,
   types: () => "typescript",
   dependencies: (ctx: BadgeContext) => String(dependencyCount(ctx)),
-  size: (ctx: BadgeContext) => ctx.packageSize,
+  size: {
+    resolve: (ctx: BadgeContext) => ctx.packageSize,
+    label: "install size",
+  },
   licence: {
     resolve: (ctx: BadgeContext) => String(ctx.pkgJson.license ?? ""),
     label: "",

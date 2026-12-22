@@ -12,3 +12,20 @@ export function migrateSourceText(text: string): { text: string; migrated: boole
   const migrated = LEGACY_SOURCE_REGEX.test(text);
   return { text: text.replace(LEGACY_SOURCE_REGEX_GLOBAL, "DYN_$1_DYN"), migrated };
 }
+
+/** Pre-v1 top-level hook command names, mapped to their namespaced v1 forms. */
+const LEGACY_HOOK_COMMANDS: Record<string, string> = {
+  prePublish: "npm-hook prepublishOnly",
+  prePush: "git-hook pre-push",
+  preCommit: "git-hook pre-commit",
+  commitMsg: "git-hook commit-msg",
+};
+
+const LEGACY_HOOK_COMMAND_REGEX = /\b(le|lib-easy) (prePublish|prePush|preCommit|commitMsg)\b/g;
+
+/** Rewrite pre-v1 hook command invocations inside a package.json script value. */
+export function migrateScriptValue(value: string): string {
+  return value.replace(LEGACY_HOOK_COMMAND_REGEX, (_match, bin: string, command: string) => {
+    return `${bin} ${LEGACY_HOOK_COMMANDS[command] ?? command}`;
+  });
+}

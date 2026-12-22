@@ -4,13 +4,9 @@ import { build } from "../build/build.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { readGitStatus } from "../util/git.ts";
+import { getInstallSize } from "../util/installSize.ts";
 import { writePrepushState } from "../util/prepushState.ts";
-import {
-  generateReadme,
-  getPackageSize,
-  measureCoveragePercent,
-  readGeneratedReadme,
-} from "../util/readme.ts";
+import { generateReadme, measureCoveragePercent, readGeneratedReadme } from "../util/readme.ts";
 
 /** The check suite shared by prePush and the end of a lib-easy upgrade chain. */
 export async function runChecks(): Promise<void> {
@@ -61,7 +57,7 @@ async function readPushedRefs(): Promise<string[]> {
  */
 export async function updateBadgesAndCommit(): Promise<void> {
   // only auto-commit when the current branch is actually being pushed; a manual
-  // `le prePush` or a tag-only push leaves the working tree alone
+  // a manual `le git-hook pre-push` or a tag-only push leaves the working tree alone
   const refs = await readPushedRefs();
   const { branch } = await readGitStatus();
   if (!refs.includes(`refs/heads/${branch}`)) {
@@ -96,7 +92,7 @@ export async function updateBadgesAndCommit(): Promise<void> {
   const pkgJson = JSON.parse(await readFile("package.json", "utf8")) as { version?: unknown };
   const version = typeof pkgJson.version === "string" ? pkgJson.version : "0.0.0";
   const coveragePercent = await measureCoveragePercent();
-  const packageSize = await getPackageSize();
+  const packageSize = await getInstallSize();
   const changed = await generateReadme({ version, coveragePercent, packageSize });
   if (!changed) {
     return;

@@ -9,14 +9,10 @@ import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { readDirRecursive, writeFileAtomic } from "../util/fs.ts";
 import { readGitStatus } from "../util/git.ts";
+import { getInstallSize } from "../util/installSize.ts";
 import { collectStrings, writePkgJson } from "../util/pkgJson.ts";
 import { assertPrepushRan } from "../util/prepushState.ts";
-import {
-  generateReadme,
-  getPackageSize,
-  measureCoveragePercent,
-  readGeneratedReadme,
-} from "../util/readme.ts";
+import { generateReadme, measureCoveragePercent, readGeneratedReadme } from "../util/readme.ts";
 import {
   compareVersions,
   getNextVersion,
@@ -34,6 +30,23 @@ const MIN_COVERAGE = 70;
 const MIN_KEYWORDS = 7;
 const MIN_BADGES = 4;
 const MIN_TEST_BYTES = 400;
+
+/** Returns a refusal message when package.json is not ESM-only, else null. */
+export function esmOnlyRefusal(pkgJson: Record<string, unknown>): string | null {
+  if (pkgJson.type !== "module") {
+    return 'package.json needs "type": "module" (lib-easy projects are ESM-only)';
+  }
+  const exportsField = pkgJson.exports;
+  if (
+    !(
+      typeof exportsField === "string" ||
+      (typeof exportsField === "object" && exportsField !== null && !Array.isArray(exportsField))
+    )
+  ) {
+    return "package.json needs an exports map (lib-easy projects are ESM-only)";
+  }
+  return null;
+}
 
 export async function prePublish(): Promise<void> {
   try {
@@ -82,6 +95,10 @@ export async function prePublish(): Promise<void> {
   }
   if ("main" in pkgJson) {
     throw new ExpectedError("remove main from package.json");
+  }
+  const esmRefusal = esmOnlyRefusal(pkgJson);
+  if (esmRefusal !== null) {
+    throw new ExpectedError(esmRefusal);
   }
 
   const pkgJsonName = typeof pkgJson.name === "string" ? pkgJson.name : "";
@@ -428,7 +445,7 @@ export async function prePublish(): Promise<void> {
   await generateReadme({
     version: versionToReleaseStr,
     coveragePercent,
-    packageSize: await getPackageSize(),
+    packageSize: await getInstallSize(),
   });
   pkgJson.version = versionToReleaseStr;
   await writePkgJson(pkgJson);

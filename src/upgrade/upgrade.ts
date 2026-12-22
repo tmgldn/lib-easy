@@ -7,7 +7,7 @@ import { installedMajor, RECORD_KEY, setRecord } from "../util/contract.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { writeFileAtomic } from "../util/fs.ts";
-import { LEGACY_SOURCE_REGEX, migrateSourceText } from "../util/migrate.ts";
+import { LEGACY_SOURCE_REGEX, migrateScriptValue, migrateSourceText } from "../util/migrate.ts";
 import { readPkgJson, writePkgJson } from "../util/pkgJson.ts";
 import { strToVersion } from "../util/version.ts";
 
@@ -26,7 +26,8 @@ export function pickNextMajor(versions: string[], current: number): number | nul
 
 /**
  * This version's one-step migration (major 0 -> 1): swap legacy README source
- * delimiters to DYN_..._DYN and drop the duplicate non-standard "licence" key.
+ * delimiters to DYN_..._DYN, drop the duplicate non-standard "licence" key, and
+ * rewrite pre-v1 hook command invocations in package.json scripts.
  * Returns the changed file paths. Future majors replace this with their own step.
  */
 export async function migrateStep(): Promise<string[]> {
@@ -40,11 +41,29 @@ export async function migrateStep(): Promise<string[]> {
     }
   }
   const pkgJson = await readPkgJson();
-  if (pkgJson !== null && "licence" in pkgJson) {
-    delete pkgJson.licence;
-    await writePkgJson(pkgJson);
-    if (!changed.includes("package.json")) {
-      changed.push("package.json");
+  if (pkgJson !== null) {
+    let pkgChanged = false;
+    if ("licence" in pkgJson) {
+      delete pkgJson.licence;
+      pkgChanged = true;
+    }
+    const scripts = pkgJson.scripts;
+    if (typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)) {
+      for (const [name, value] of Object.entries(scripts)) {
+        if (typeof value === "string") {
+          const migrated = migrateScriptValue(value);
+          if (migrated !== value) {
+            (scripts as Record<string, unknown>)[name] = migrated;
+            pkgChanged = true;
+          }
+        }
+      }
+    }
+    if (pkgChanged) {
+      await writePkgJson(pkgJson);
+      if (!changed.includes("package.json")) {
+        changed.push("package.json");
+      }
     }
   }
   return changed;

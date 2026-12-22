@@ -2,7 +2,7 @@
 
 # lib-easy
 
-![npm: v1.0.0](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 3](docs/badges/badge.dependencies.svg) ![size: 35.3kB](docs/badges/badge.size.svg) ![license: CC BY-NC-SA 4.0](docs/badges/badge.licence.svg) ![coverage: 39%](docs/badges/badge.coverage.svg)
+![npm: v1.0.0](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 3](docs/badges/badge.dependencies.svg) ![install size: 122.5MB](docs/badges/badge.size.svg) ![license: CC BY-NC-SA 4.0](docs/badges/badge.licence.svg) ![coverage: 39%](docs/badges/badge.coverage.svg)
 
 `lib-easy` ...
 
