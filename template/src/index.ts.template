@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**!
- * You @license CC-BY-4.0 XZ_PACKAGE_NAME_ZX from XZ_AUTHOR_NAME_ZX <XZ_AUTHOR_EMAIL_ZX>.
+ * You @license CC-BY-4.0 AB_PACKAGE_NAME_YZ from AB_AUTHOR_NAME_YZ <AB_AUTHOR_EMAIL_YZ>.
  *
  * @example
  *
  * ```ts
- * import { greet } from "XZ_PACKAGE_NAME_ZX";
+ * import { greet } from "AB_PACKAGE_NAME_YZ";
  *
  * console.log(greet("world"))
  * // > hello, world

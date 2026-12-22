@@ -3,6 +3,8 @@ import { commitMsg } from "./commitMsg/commitMsg.ts";
 import { prePublish } from "./prePublish/prePublish.ts";
 import { prePush } from "./prePush/prePush.ts";
 import { sanityChecks } from "./sanityChecks/sanityChecks.ts";
+import { upgrade } from "./upgrade/upgrade.ts";
+import { enforceContract } from "./util/contract.ts";
 import { CliError, ExpectedError } from "./util/error.ts";
 import { exec, readExec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
@@ -19,6 +21,7 @@ commands:
   lint [summary]            looks at source code for potential errors [and summarises them]
   fix [unsafe]              fixes potential errors automatically [even if it is a risky fix]
   build                     compiles code ready for distribution
+  upgrade                   upgrades lib-easy one major at a time, migrating and committing each step
 
 examples:
   (npx) lib-easy            (initialises new project or checks existing)
@@ -52,6 +55,18 @@ export async function run(argv: string[]): Promise<number> {
       return 0;
     }
 
+    if (
+      command === "prePush" &&
+      process.env.LIB_EASY_RELEASE === "1" &&
+      process.env.npm_command === "publish"
+    ) {
+      // the release's own git push triggers this hook; the checks already ran in-process
+      // and prePublish regenerates README.md and the badges itself
+      console.log("lib-easy: skipping pre-push checks (release in progress)");
+      return 0;
+    }
+
+    await enforceContract(command ?? ""); // hard-refuses projects more than one major behind
     await sanityChecks(); // can throw to avoid destructive actions but rarely does
 
     if (command === undefined) {
@@ -90,6 +105,8 @@ export async function run(argv: string[]): Promise<number> {
       }
     } else if (command === "build") {
       await build();
+    } else if (command === "upgrade") {
+      await upgrade();
     } else if (command === "preCommit") {
       await exec("biome", [...BIOME_LINT_ARGS]);
     } else if (command === "commitMsg") {
@@ -103,7 +120,10 @@ export async function run(argv: string[]): Promise<number> {
             "\nIt is used when running `npm publish`",
         );
       }
-      await prePush();
+      // releases require the pre-push checks to have verifiably just run (the gate in
+      // prePublish); the flag also propagates to the pre-push hook triggered by the
+      // release's own git push so it skips badge regeneration
+      process.env.LIB_EASY_RELEASE = "1";
       await prePublish();
     } else {
       console.error(`Unknown command: ${command}`);

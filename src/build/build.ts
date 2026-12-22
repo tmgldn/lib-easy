@@ -56,6 +56,8 @@ export async function build(): Promise<void> {
       ? compilerOptions.rootDir
       : ".";
   await writeFile(BUILD_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
+  // clean the output directory so removed sources cannot leave stale files that get packed
+  await rm(BUILD_OPTIONS.outDir, { recursive: true, force: true });
   try {
     await exec("tsc", ["-p", BUILD_CONFIG]);
   } catch (error) {
