@@ -173,7 +173,7 @@ async function ensureNpmInstallHasRun(): Promise<void> {
   }
 }
 
-const VARIABLE_REGEX = /AB_([A-Z]+(?:_[A-Z]+)*)_YZ/g;
+const VARIABLE_REGEX = /INIT_([A-Z]+(?:_[A-Z]+)*)_INIT/g;
 
 // one time boilerplate hello world project creation
 async function addBoilerplate(): Promise<void> {
@@ -218,7 +218,7 @@ async function addBoilerplate(): Promise<void> {
           (_: string, variableName: string) => {
             const replacement = variableMap[variableName];
             if (!replacement) {
-              throw new ExpectedError(`Unexpected use of AB_${variableName}_YZ`);
+              throw new ExpectedError(`Unexpected use of INIT_${variableName}_INIT`);
             }
             return replacement;
           },

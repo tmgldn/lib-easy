@@ -13,7 +13,7 @@ export interface ResolvedBadge {
   altPrefix: string;
 }
 
-const BADGE_VARIABLE_REGEX = /ABC_BADGE_([A-Z]+(?:_[A-Z]+)*)_XYZ/g;
+const BADGE_VARIABLE_REGEX = /DYN_BADGE_([A-Z]+(?:_[A-Z]+)*)_DYN/g;
 const PROJECT_CONFIG = "docs/badges.config.mts";
 
 function normalizeEntry(
@@ -53,7 +53,7 @@ async function loadConfig(): Promise<Record<string, BadgeEntry>> {
 }
 
 /**
- * Resolve every ABC_BADGE_*_XYZ key in README source to its value, label and
+ * Resolve every DYN_BADGE_*_DYN key in README source to its value, label and
  * alt-text prefix, using the merged badge config. Throws a guided error for
  * unknown keys, failing resolvers and empty values.
  */
@@ -73,7 +73,7 @@ export async function resolveBadges(
       if (entry === undefined) {
         throw new ExpectedError(
           `No resolver for badge "${key}".` +
-            `\nAdd it to ${PROJECT_CONFIG}, or remove ABC_BADGE_${key.toUpperCase()}_XYZ from docs/SOURCE.md.`,
+            `\nAdd it to ${PROJECT_CONFIG}, or remove DYN_BADGE_${key.toUpperCase()}_DYN from docs/SOURCE.md.`,
         );
       }
       const { resolve, label, altPrefix } = normalizeEntry(entry, key);

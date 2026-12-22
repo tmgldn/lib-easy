@@ -5,10 +5,10 @@ const LEGACY_SOURCE_REGEX_GLOBAL = /XZX_([A-Z]+(?:_[A-Z]+)*)_ZXZ/g;
 
 /**
  * Migrate README source text from the legacy XZX_..._ZXZ delimiters to the current
- * ABC_..._XYZ delimiters. Variable names are unchanged, so this is a pure delimiter
+ * DYN_..._DYN delimiters. Variable names are unchanged, so this is a pure delimiter
  * swap: idempotent and length-preserving. Returns whether anything changed.
  */
 export function migrateSourceText(text: string): { text: string; migrated: boolean } {
   const migrated = LEGACY_SOURCE_REGEX.test(text);
-  return { text: text.replace(LEGACY_SOURCE_REGEX_GLOBAL, "ABC_$1_XYZ"), migrated };
+  return { text: text.replace(LEGACY_SOURCE_REGEX_GLOBAL, "DYN_$1_DYN"), migrated };
 }

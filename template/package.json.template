@@ -1,5 +1,5 @@
 {
-  "name": "AB_PACKAGE_NAME_YZ",
+  "name": "INIT_PACKAGE_NAME_INIT",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -7,22 +7,22 @@
   },
   "repository": {
     "type": "git",
-    "url": "AB_GIT_REPO_URL_YZ"
+    "url": "INIT_GIT_REPO_URL_INIT"
   },
   "author": {
-    "name": "AB_AUTHOR_NAME_YZ",
-    "email": "AB_AUTHOR_EMAIL_YZ",
-    "url": "AB_AUTHOR_URL_YZ"
+    "name": "INIT_AUTHOR_NAME_INIT",
+    "email": "INIT_AUTHOR_EMAIL_INIT",
+    "url": "INIT_AUTHOR_URL_INIT"
   },
   "bin": {
-    "AB_PACKAGE_NAME_YZ": "./dist/index.js"
+    "INIT_PACKAGE_NAME_INIT": "./dist/index.js"
   },
   "files": ["dist", "docs/badges", "CHANGELOG.md"],
   "engines": {
     "node": "^22.18.0 || >=23.6.0"
   },
   "license": "CC BY 4.0",
-  "libEasySource": AB_LIB_EASY_MAJOR_YZ,
+  "libEasySource": INIT_LIB_EASY_MAJOR_INIT,
   "scripts": {
     "test": "le test",
     "lint": "le lint",
@@ -31,6 +31,6 @@
     "prepublishOnly": "le prePublish"
   },
   "devDependencies": {
-    "lib-easy": "AB_LIB_EASY_VERSION_YZ"
+    "lib-easy": "INIT_LIB_EASY_VERSION_INIT"
   }
 }

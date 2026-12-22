@@ -27,7 +27,7 @@ import {
 
 const CODE_BLOCK_REGEX = /```(?:[jt]s|(?:java|type)script)\n([\s\S]*?)\n```/;
 const BADGE_IMAGE_REGEX =
-  /<img [^>]*src="[^"]*\.svg"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)|ABC_BADGE_[A-Z]+_XYZ/g;
+  /<img [^>]*src="[^"]*\.svg"|<img [^>]*src='(?:[^']*badge\.[^']*|[^']*\.svg)'|!\[[^\]]*\]\((?:[^)]*badge\.[^)]*|[^)]*\.svg)\)|DYN_BADGE_[A-Z]+_DYN/g;
 const WEAK_DEP_VERSION_REGEX = /\*|x|latest|>=?/;
 const GIT_REPO_REGEX = /^git\+https:\/\/.*\.git$/;
 const MIN_COVERAGE = 70;

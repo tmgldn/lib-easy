@@ -4,7 +4,7 @@
 
 ### Major changes (breaking)
 
-- rename README source placeholders from `XZX_..._ZXZ` to `ABC_..._XYZ` and boilerplate placeholders from `XZ_..._ZX` to `AB_..._YZ`; projects on 0.x must run `lib-easy upgrade`
+- rename README source placeholders from `XZX_..._ZXZ` to `DYN_..._DYN` and boilerplate placeholders from `XZ_..._ZX` to `INIT_..._INIT`; projects on 0.x must run `lib-easy upgrade`
 - add the `libEasySource` package.json contract: lib-easy hard-refuses to run when a project is one major behind, and refuses two or more majors behind with one-at-a-time advice
 - the licence badge now shows only its value, taken from package.json `license`
 - requires node `^22.18.0 || >=23.6.0` (native TypeScript stripping loads `badges.config.mts` resolvers)

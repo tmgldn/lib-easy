@@ -26,7 +26,7 @@ export function pickNextMajor(versions: string[], current: number): number | nul
 
 /**
  * This version's one-step migration (major 0 -> 1): swap legacy README source
- * delimiters to ABC_..._XYZ and drop the duplicate non-standard "licence" key.
+ * delimiters to DYN_..._DYN and drop the duplicate non-standard "licence" key.
  * Returns the changed file paths. Future majors replace this with their own step.
  */
 export async function migrateStep(): Promise<string[]> {
