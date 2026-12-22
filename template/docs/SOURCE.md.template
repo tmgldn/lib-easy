@@ -2,7 +2,7 @@
 
 DYN_BADGE_NPM_DYN DYN_BADGE_TYPES_DYN DYN_BADGE_DEPENDENCIES_DYN DYN_BADGE_SIZE_DYN DYN_BADGE_LICENCE_DYN DYN_BADGE_COVERAGE_DYN
 
-<!-- Optional: custom badges live in docs/badges.config.ts (a commented example is bundled) -->
+<!-- Standard and custom badges are project-owned in docs/badges.config.mts -->
 
 `DYN_PACKAGE_NAME_DYN` ...
 

@@ -21,21 +21,25 @@ Running `npx lib-easy` (or the shorter `le` alias) initialises a new project fro
 
 The remaining commands are imposed entry points rather than things you type yourself: git hooks call `le git-hook pre-push` (also `pre-commit` and `commit-msg`), and npm calls `le npm-hook prepublishOnly` when you run `npm publish`.
 
-## Custom badges
+## Badges
 
-New projects get a README generated from `docs/SOURCE.md`, with badges, plus a commented `docs/badges.config.ts` example. Projects add their own badges there; keys are camelCase and match their placeholders by conversion (`DYN_BADGE_MY_BADGE_DYN` matches `myBadge`). Resolvers take no arguments, so import what you need — your own data via `fetch`, package.json via `node:fs`, or lib-easy's exposed measurements (`coveragePercent()`, `installSize()`, `pkgJson()` from `lib-easy/measurements`). Built-in badge keys are reserved and cannot be redefined:
+New projects get a README generated from `docs/SOURCE.md` and a project-owned `docs/badges.config.mts` containing the standard badge definitions and colour rules. Edit, replace or remove any entry, including `npm`, `types`, `dependencies`, `size`, `licence` and `coverage`: lib-easy has no built-in badge resolvers or reserved keys. The 0→1 upgrade creates a missing config from the template without overwriting an existing one.
+
+Keys are camelCase and match their placeholders by conversion (`DYN_BADGE_MY_BADGE_DYN` matches `myBadge`). Resolvers take no arguments, so import what you need — your own data via `fetch`, package.json via `node:fs`, or lib-easy's exposed measurements (`coveragePercent()`, `installSize()`, `pkgJson()` from `lib-easy/measurements`). Entries may also set `label`, `alt` and `colour` (a string or a function of the resolved value).
+
+Add project-specific entries to the default-exported object:
 
 ```ts
-export default {
-  downloads: {
-    resolve: async () => {
-      const response = await fetch("https://api.example.com/downloads");
-      return String((await response.json()).weekly);
-    },
-    label: "dl/wk",
-    alt: "dl",
+// inside docs/badges.config.mts
+downloads: {
+  resolve: async () => {
+    const response = await fetch("https://api.example.com/downloads");
+    const data = (await response.json()) as { weekly: number };
+    return String(data.weekly);
   },
-};
+  label: "dl/wk",
+  alt: "dl",
+},
 ```
 
 ## Releases

@@ -1,0 +1,81 @@
+/**
+ * Project-owned badge definitions. Lib-easy has no built-in badges: edit, replace or
+ * remove any entry here, including the standard ones below.
+ *
+ * Keys are camelCase and match their placeholders by conversion:
+ * DYN_BADGE_MY_BADGE_DYN in docs/SOURCE.md matches myBadge here.
+ * Resolvers take no arguments; import what you need. Keep this file erasable-syntax-only
+ * TypeScript: it is loaded with node's native type stripping.
+ */
+import type { BadgeEntry } from "lib-easy";
+import { coveragePercent, installSize, pkgJson } from "lib-easy/measurements";
+
+function dependencyCount(pkg: Record<string, unknown>): number {
+  const deps = pkg.dependencies;
+  return typeof deps === "object" && deps !== null && !Array.isArray(deps)
+    ? Object.keys(deps).length
+    : 0;
+}
+
+function npmColour(value: string): string {
+  return /-|^v0/.test(value) ? "#d56930" : "#0f81c1";
+}
+
+function coverageColour(value: string): string {
+  const coverage = Number.parseInt(value, 10);
+  if (coverage < 70) {
+    return "#d56930";
+  }
+  if (coverage < 75) {
+    return "#ada134";
+  }
+  if (coverage < 80) {
+    return "#85ad34";
+  }
+  if (coverage < 90) {
+    return "#5d9a0a";
+  }
+  return "#3faa01";
+}
+
+export default {
+  npm: {
+    resolve: async () => `v${String((await pkgJson()).version ?? "0.0.0")}`,
+    label: "npm",
+    colour: npmColour,
+  },
+  types: {
+    resolve: () => "typescript",
+    label: "types",
+    colour: "#0f81c1",
+  },
+  dependencies: {
+    resolve: async () => String(dependencyCount(await pkgJson())),
+    label: "dependencies",
+  },
+  size: {
+    resolve: installSize,
+    label: "install size",
+  },
+  licence: {
+    resolve: async () => String((await pkgJson()).license ?? ""),
+    label: "",
+    alt: "license",
+  },
+  coverage: {
+    resolve: async () => `${await coveragePercent()}%`,
+    label: "coverage",
+    colour: coverageColour,
+  },
+
+  // Add project-specific entries here, for example:
+  // downloads: {
+  //   resolve: async () => {
+  //     const response = await fetch("https://api.example.com/downloads");
+  //     const data = (await response.json()) as { weekly: number };
+  //     return String(data.weekly);
+  //   },
+  //   label: "dl/wk",
+  //   alt: "dl",
+  // },
+} satisfies Record<string, BadgeEntry>;

@@ -433,10 +433,11 @@ export async function prePublish(): Promise<void> {
     await writeFileAtomic("CHANGELOG.md", plan.content);
   }
 
-  // README + badges (README.md is left read-only); measurements are lazy, on demand by badge
-  await generateReadme({ version: versionToReleaseStr });
+  // Update the version first so project-owned badge resolvers read it via pkgJson().
   pkgJson.version = versionToReleaseStr;
   await writePkgJson(pkgJson);
+  // README + badges (README.md is left read-only); measurements are lazy, on demand by badge
+  await generateReadme();
 
   // GIT (commit and tag are skipped when a previous attempt already did them,
   // so a retried release resumes instead of duplicating; push is naturally idempotent)

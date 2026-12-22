@@ -10,7 +10,7 @@ import { exec, readExec } from "./util/exec.ts";
 import { readGitStatus } from "./util/git.ts";
 import { version } from "./util/self.ts";
 
-export type { BadgeEntry, BadgeResolver } from "./util/badges.ts";
+export type { BadgeColour, BadgeEntry, BadgeResolver } from "./util/badges.ts";
 
 function printUsage() {
   console.log(`lib-easy@${version()}
@@ -72,7 +72,11 @@ export async function run(argv: string[]): Promise<number> {
     }
 
     await enforceContract(command ?? ""); // hard-refuses projects more than one major behind
-    await sanityChecks(); // can throw to avoid destructive actions but rarely does
+    // Upgrade guards the user's tree before any writes and runs sanityChecks at each required
+    // step; running it here first would make that guard reject our own script rewrites.
+    if (command !== "upgrade") {
+      await sanityChecks();
+    }
 
     if (command === undefined) {
       printUsage();

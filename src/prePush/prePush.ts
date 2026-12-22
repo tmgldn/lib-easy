@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { build } from "../build/build.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
@@ -88,9 +87,7 @@ export async function updateBadgesAndCommit(): Promise<void> {
     return;
   }
 
-  const pkgJson = JSON.parse(await readFile("package.json", "utf8")) as { version?: unknown };
-  const version = typeof pkgJson.version === "string" ? pkgJson.version : "0.0.0";
-  const changed = await generateReadme({ version });
+  const changed = await generateReadme();
   if (!changed) {
     return;
   }

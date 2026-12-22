@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path/posix";
 import { runChecks } from "../prePush/prePush.ts";
 import { sanityChecks } from "../sanityChecks/sanityChecks.ts";
+import { BADGE_CONFIG_PATH } from "../util/badges.ts";
 import { installedMajor, RECORD_KEY, setRecord } from "../util/contract.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { writeFileAtomic } from "../util/fs.ts";
 import { LEGACY_SOURCE_REGEX, migrateScriptValue, migrateSourceText } from "../util/migrate.ts";
 import { readPkgJson, writePkgJson } from "../util/pkgJson.ts";
+import { libEasyRoot } from "../util/self.ts";
 import { strToVersion } from "../util/version.ts";
 
 /** Pure: smallest stable (non-prerelease) major greater than `current` in an npm versions list. */
@@ -26,7 +29,8 @@ export function pickNextMajor(versions: string[], current: number): number | nul
 
 /**
  * This version's one-step migration (major 0 -> 1): swap legacy README source
- * delimiters to DYN_..._DYN, drop the duplicate non-standard "licence" key, and
+ * delimiters to DYN_..._DYN, materialise the project-owned badge config without
+ * overwriting an existing one, drop the duplicate non-standard "licence" key, and
  * rewrite pre-v1 hook command invocations in package.json scripts.
  * Returns the changed file paths. Future majors replace this with their own step.
  */
@@ -38,6 +42,11 @@ export async function migrateStep(): Promise<string[]> {
     if (migrated.migrated) {
       await writeFileAtomic("docs/SOURCE.md", migrated.text);
       changed.push("docs/SOURCE.md");
+    }
+    if (!existsSync(BADGE_CONFIG_PATH)) {
+      const templatePath = join(libEasyRoot(), "template", `${BADGE_CONFIG_PATH}.template`);
+      await writeFileAtomic(BADGE_CONFIG_PATH, await readFile(templatePath, "utf8"));
+      changed.push(BADGE_CONFIG_PATH);
     }
   }
   const pkgJson = await readPkgJson();
@@ -119,7 +128,7 @@ async function spawnChildUpgrade(): Promise<number> {
 
 async function assertUpgradeTreeClean(): Promise<void> {
   const status = await stdoutExec("git", ["status", "--porcelain"]);
-  const watch = new Set(["package.json", "package-lock.json", "docs/SOURCE.md"]);
+  const watch = new Set(["package.json", "package-lock.json", "docs/SOURCE.md", BADGE_CONFIG_PATH]);
   const dirty = status.stdout.split("\n").some((line) => {
     if (line.trim() === "") {
       return false;
@@ -129,7 +138,7 @@ async function assertUpgradeTreeClean(): Promise<void> {
   });
   if (dirty) {
     throw new ExpectedError(
-      "commit or stash changes to package.json, package-lock.json and docs/SOURCE.md before upgrading",
+      `commit or stash changes to package.json, package-lock.json, docs/SOURCE.md and ${BADGE_CONFIG_PATH} before upgrading`,
     );
   }
 }
@@ -194,6 +203,9 @@ export async function upgrade(): Promise<void> {
       await sanityChecks();
       await commitUpgradeStep(changedFiles, installed);
       record = installed;
+    } else if (!isChild) {
+      // Already current: preserve the usual re-assertion, but only after the clean-tree guard.
+      await sanityChecks();
     }
     const next = pickNextMajor(await listVersions(), installed);
     if (next !== null) {

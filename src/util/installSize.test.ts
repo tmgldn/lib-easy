@@ -73,7 +73,7 @@ test("dirSize sums files, excluding nested node_modules and symlinks", async () 
   }
 });
 
-test("formatSize formats byte counts for the size badge", () => {
+test("formatSize formats byte counts compactly", () => {
   deepStrictEqual(formatSize(987), "987B");
   deepStrictEqual(formatSize(999), "999B");
   deepStrictEqual(formatSize(1000), "1kB");

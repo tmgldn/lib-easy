@@ -6,10 +6,9 @@ import { readPkgJson } from "./pkgJson.ts";
 import { libEasyRoot } from "./self.ts";
 
 /**
- * Measurements exposed to badge resolvers (built-in and project config) as
- * memoized on-demand functions: each computes at most once per process, and only
- * when something actually asks for it. Project configs import these from
- * "lib-easy/measurements" instead of receiving a context argument.
+ * Measurements exposed to project badge resolvers as memoized on-demand functions: each
+ * computes at most once per process, and only when something actually asks for it. Project
+ * configs import these from "lib-easy/measurements" instead of receiving a context argument.
  */
 
 let coveragePromise: Promise<number> | null = null;

@@ -9,6 +9,11 @@ const STYLE_DEFAULTS = {
   value: { fg: "#fff", bg: "#3faa01" },
 };
 
+export interface BadgeStyle {
+  label?: { fg?: string; bg?: string };
+  value?: { fg?: string; bg?: string };
+}
+
 /** Round to 2 decimal places so generated SVGs stay free of float noise. */
 function round(value: number): number {
   return Math.round(value * 100) / 100;
@@ -24,14 +29,8 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function getBadgeSvg(
-  label: string,
-  value: string,
-  style: Partial<{
-    label: Partial<{ fg: string; bg: string }>;
-    value: Partial<{ fg: string; bg: string }>;
-  }> = {},
-) {
+/** Render a badge with generic styling; badge-specific policy belongs to project config. */
+export function getBadgeSvg(label: string, value: string, style: BadgeStyle = {}): string {
   const s = {
     label: { ...STYLE_DEFAULTS.label, ...style.label },
     value: { ...STYLE_DEFAULTS.value, ...style.value },
@@ -67,32 +66,4 @@ function getBadgeSvg(
   </g>
 </svg>
 `;
-}
-
-// no `g` flag: a global regex is stateful across test() calls (lastIndex)
-const preReleaseRegex = /-|^v0/;
-
-export function getSmartBadgeSvg(label: string, value: string) {
-  let bg = STYLE_DEFAULTS.value.bg;
-  if (label === "coverage") {
-    const coverage = Number.parseInt(value, 10);
-    if (coverage < 70) {
-      bg = "#d56930";
-    } else if (coverage < 75) {
-      bg = "#ada134";
-    } else if (coverage < 80) {
-      bg = "#85ad34";
-    } else if (coverage < 90) {
-      bg = "#5d9a0a";
-    }
-  }
-  if (label === "npm" || label === "types") {
-    bg = "#0f81c1";
-  }
-  if (label === "npm" && preReleaseRegex.test(value)) {
-    bg = "#d56930";
-  }
-
-  const style = { value: { fg: "#fff", bg } };
-  return getBadgeSvg(label, value, style);
 }

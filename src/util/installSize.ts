@@ -9,7 +9,7 @@ import { gitDir } from "./git.ts";
 const CACHE_FILE = "lib-easy-size-cache.json";
 const NODE_MODULES_MARKER = "node_modules/";
 
-/** Format a byte count the way the size badge displays it, e.g. 987B, 23.1kB, 1.5MB. */
+/** Format a byte count as compact human-readable text, e.g. 987B, 23.1kB, 1.5MB. */
 export function formatSize(bytes: number): string {
   if (bytes < 1000) {
     return `${bytes}B`;
@@ -183,7 +183,7 @@ async function ownUnpackedSize(): Promise<number> {
 
 /**
  * Install size: the package's own unpacked size plus every production dependency
- * copy's unpacked size, so the badge shows the footprint a consumer actually
+ * copy's unpacked size, so callers can show the footprint a consumer actually
  * installs. Dependency sizes come from the registry, cached per name@version in
  * .git/lib-easy-size-cache.json; when the registry cannot answer, the installed
  * directory is measured instead, and only a dependency that is neither cached,
