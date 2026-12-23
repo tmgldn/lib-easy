@@ -18,9 +18,7 @@ export default {
     colour: "#0f81c1",
   },
   dependencies: {
-    resolve: async () => String(
-      Object.keys((await getPkgJson()).dependencies).length
-    ),
+    resolve: async () => String(Object.keys((await getPkgJson()).dependencies ?? {}).length),
     label: "dependencies",
   },
   size: {
@@ -35,7 +33,7 @@ export default {
   coverage: {
     resolve: async () => `${await getCoveragePercent()}%`,
     label: "coverage",
-    colour: (value: string): string {
+    colour: (value: string): string => {
       const coverage = Number.parseInt(value, 10);
       if (coverage < 70) {
         return "#d56930";
