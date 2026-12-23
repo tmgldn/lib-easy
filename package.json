@@ -15,7 +15,7 @@
     "./tsconfig.json": "./tsconfig.json",
     "./biome.json": "./biome.json",
     "./reporter.js": "./reporter.js",
-    "./helpers": "./dist/src/util/badgeHelpers.js"
+    "./helpers": "./dist/src/util/docsHelpers.js"
   },
   "files": [
     "bin",

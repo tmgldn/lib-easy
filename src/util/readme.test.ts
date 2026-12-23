@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resetMeasurements } from "./badgeHelpers.ts";
 import { escapeMarkdownAlt, generateReadme } from "./readme.ts";
 import { libEasyRoot } from "./self.ts";
 
@@ -34,7 +33,6 @@ export default {
 `,
     );
     process.chdir(dir);
-    resetMeasurements();
 
     deepStrictEqual(await generateReadme(), true);
     match(readFileSync("README.md", "utf8"), /!\[npm: v1\.2\.3\]\(docs\/badges\/badge\.npm\.svg\)/);
@@ -46,13 +44,11 @@ export default {
       "package.json",
       JSON.stringify({ name: "fixture", version: "2.0.0", license: "MIT" }),
     );
-    resetMeasurements();
     deepStrictEqual(await generateReadme(), true);
     match(readFileSync("README.md", "utf8"), /!\[npm: v2\.0\.0\]\(docs\/badges\/badge\.npm\.svg\)/);
     match(readFileSync("docs/badges/badge.npm.svg", "utf8"), /#d56930/);
   } finally {
     process.chdir(previous);
-    resetMeasurements();
     rmSync(dir, { recursive: true, force: true });
   }
 });

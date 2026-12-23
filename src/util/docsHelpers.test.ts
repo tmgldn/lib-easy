@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pkgJson, resetMeasurements } from "./badgeHelpers.ts";
+import { pkgJson, resetMeasurements } from "./docsHelpers.ts";
 
 test("pkgJson is memoized per process and resettable", async () => {
   const dir = mkdtempSync(join(tmpdir(), "le-measure-"));
