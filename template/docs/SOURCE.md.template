@@ -1,19 +1,19 @@
-# XZX_PACKAGE_NAME_ZXZ
+# DYN_PACKAGE_NAME_DYN
 
-XZX_BADGE_NPM_ZXZ XZX_BADGE_TYPES_ZXZ XZX_BADGE_DEPENDENCIES_ZXZ XZX_BADGE_SIZE_ZXZ XZX_BADGE_LICENCE_ZXZ XZX_BADGE_COVERAGE_ZXZ
-
-`XZX_PACKAGE_NAME_ZXZ` ...
+DYN_BADGE_NPM_DYN DYN_BADGE_TYPES_DYN DYN_BADGE_DEPENDENCIES_DYN DYN_BADGE_SIZE_DYN DYN_BADGE_LICENCE_DYN DYN_BADGE_COVERAGE_DYN
 
 <!-- e.g. quick intro, v brief motivation -->
 
+<!--
 ## Example
 
-<!-- Manually add example code block here! -->
+Manually add example code block here!
+-->
 
 ## Install
 
 ```sh
-npm add XZX_PACKAGE_NAME_ZXZ
+npm add DYN_PACKAGE_NAME_DYN
 ```
 
 ## Contributing
@@ -24,4 +24,4 @@ npm add XZX_PACKAGE_NAME_ZXZ
 
 ## Licence
 
-XZX_LICENCE_ZXZ
+DYN_LICENCE_DYN

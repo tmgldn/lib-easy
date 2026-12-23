@@ -1,36 +1,36 @@
 {
-  "name": "XZ_PACKAGE_NAME_ZX",
+  "name": "INIT_PACKAGE_NAME_INIT",
   "version": "0.1.0",
   "type": "module",
-  "licence": "CC BY 4.0",
   "exports": {
     ".": "./dist/index.js"
   },
   "repository": {
     "type": "git",
-    "url": "XZ_GIT_REPO_URL_ZX"
+    "url": "INIT_GIT_REPO_URL_INIT"
   },
   "author": {
-    "name": "XZ_AUTHOR_NAME_ZX",
-    "email": "XZ_AUTHOR_EMAIL_ZX",
-    "url": "XZ_AUTHOR_URL_ZX"
+    "name": "INIT_AUTHOR_NAME_INIT",
+    "email": "INIT_AUTHOR_EMAIL_INIT",
+    "url": "INIT_AUTHOR_URL_INIT"
   },
   "bin": {
-    "XZ_PACKAGE_NAME_ZX": "./dist/index.js"
+    "INIT_PACKAGE_NAME_INIT": "./dist/index.js"
   },
   "files": ["dist", "docs/badges", "CHANGELOG.md"],
   "engines": {
-    "node": "^20.11.0 || >=21.2.0"
+    "node": "^22.18.0 || >=23.6.0"
   },
   "license": "CC BY 4.0",
+  "libEasySource": INIT_LIB_EASY_MAJOR_INIT,
   "scripts": {
     "test": "le test",
     "lint": "le lint",
     "fix": "le fix",
     "build": "le build",
-    "prepublishOnly": "le prePublish"
+    "prepublishOnly": "le npm-hook prepublishOnly"
   },
   "devDependencies": {
-    "lib-easy": "XZ_LIB_EASY_VERSION_ZX"
+    "lib-easy": "INIT_LIB_EASY_VERSION_INIT"
   }
 }

@@ -1,3 +1,5 @@
+// The lengths we must go to - to express oneself earnestly
+
 type Capitalise<A extends string> = Capitalize<A>;
 
 const OU = "O" as const;

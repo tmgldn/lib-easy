@@ -68,3 +68,13 @@ export async function readGitStatus(): Promise<GitStatus> {
     .filter((line) => line !== "");
   return { ...parseStatusLines(status.stdout), remotes };
 }
+
+/** Path of the git directory (relative to cwd, or absolute in worktrees). */
+export async function gitDir(): Promise<string> {
+  const resolved = await stdoutExec("git", ["rev-parse", "--git-dir"]);
+  const dir = resolved.stdout.trim();
+  if (resolved.exitCode !== 0 || dir === "") {
+    throw new ExpectedError("could not locate the git directory");
+  }
+  return dir;
+}
