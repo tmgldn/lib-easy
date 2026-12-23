@@ -8,7 +8,7 @@
  * TypeScript: it is loaded with node's native type stripping.
  */
 import type { BadgeEntry } from "lib-easy";
-import { coveragePercent, installSize, pkgJson } from "lib-easy/measurements";
+import { coveragePercent, installSize, pkgJson } from "lib-easy/helpers";
 
 function dependencyCount(pkg: Record<string, unknown>): number {
   const deps = pkg.dependencies;
@@ -60,22 +60,11 @@ export default {
   licence: {
     resolve: async () => String((await pkgJson()).license ?? ""),
     label: "",
-    alt: "license",
+    alt: "licence",
   },
   coverage: {
     resolve: async () => `${await coveragePercent()}%`,
     label: "coverage",
     colour: coverageColour,
   },
-
-  // Add project-specific entries here, for example:
-  // downloads: {
-  //   resolve: async () => {
-  //     const response = await fetch("https://api.example.com/downloads");
-  //     const data = (await response.json()) as { weekly: number };
-  //     return String(data.weekly);
-  //   },
-  //   label: "dl/wk",
-  //   alt: "dl",
-  // },
 } satisfies Record<string, BadgeEntry>;

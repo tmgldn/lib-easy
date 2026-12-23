@@ -15,7 +15,7 @@
     "./tsconfig.json": "./tsconfig.json",
     "./biome.json": "./biome.json",
     "./reporter.js": "./reporter.js",
-    "./measurements": "./dist/src/util/measurements.js"
+    "./helpers": "./dist/src/util/measurements.js"
   },
   "files": [
     "bin",
@@ -32,7 +32,6 @@
     "!win32"
   ],
   "license": "CC BY-NC-SA 4.0",
-  "libEasySource": 1,
   "keywords": [
     "npm",
     "library",
@@ -53,7 +52,7 @@
   "dependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^26.6.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "repository": {
     "type": "git",

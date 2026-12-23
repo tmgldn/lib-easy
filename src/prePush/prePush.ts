@@ -3,7 +3,7 @@ import { build } from "../build/build.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { readGitStatus } from "../util/git.ts";
-import { writePrepushState } from "../util/prepushState.ts";
+import { writePrePushState } from "../util/prePushState.ts";
 import { generateReadme, readGeneratedReadme } from "../util/readme.ts";
 
 /** The check suite shared by prePush and the end of a lib-easy upgrade chain. */
@@ -20,7 +20,7 @@ export async function prePush(): Promise<void> {
   await runChecks();
   await updateBadgesAndCommit();
   // record that the checks ran on this exact state; prePublish requires this record
-  await writePrepushState();
+  await writePrePushState();
 }
 
 /**

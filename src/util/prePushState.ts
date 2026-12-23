@@ -6,9 +6,9 @@ import { stdoutExec } from "./exec.ts";
 import { readDirRecursive, writeFileAtomic } from "./fs.ts";
 import { gitDir } from "./git.ts";
 
-const STATE_FILE = "lib-easy-prepush.json";
+const STATE_FILE = "lib-easy-prePush.json";
 
-interface PrepushState {
+interface PrePushState {
   fingerprint: string;
   head: string;
   timestamp: string;
@@ -22,7 +22,7 @@ function sha256(content: string): string {
  * Fingerprint of everything the pre-push checks depend on: HEAD, the working tree
  * state (porcelain status plus the contents of every dirty file), the dependency
  * manifests and the node version. Equal fingerprints mean the checks ran on this
- * exact state, which is what "prepush has just run" means for the release gate.
+ * exact state, which is what "prePush has just run" means for the release gate.
  */
 export async function computeFingerprint(): Promise<{ fingerprint: string; head: string }> {
   const head = (await stdoutExec("git", ["rev-parse", "HEAD"])).stdout.trim();
@@ -58,26 +58,26 @@ export async function computeFingerprint(): Promise<{ fingerprint: string; head:
 }
 
 /** Record that the pre-push checks passed on the current state. Called at the end of prePush. */
-export async function writePrepushState(): Promise<void> {
+export async function writePrePushState(): Promise<void> {
   const { fingerprint, head } = await computeFingerprint();
-  const state: PrepushState = { fingerprint, head, timestamp: new Date().toISOString() };
+  const state: PrePushState = { fingerprint, head, timestamp: new Date().toISOString() };
   await writeFileAtomic(join(await gitDir(), STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
 }
 
-async function readPrepushState(): Promise<PrepushState | null> {
+async function readPrePushState(): Promise<PrePushState | null> {
   try {
     const parsed = JSON.parse(
       await readFile(join(await gitDir(), STATE_FILE), "utf8"),
-    ) as Partial<PrepushState>;
-    return typeof parsed.fingerprint === "string" ? (parsed as PrepushState) : null;
+    ) as Partial<PrePushState>;
+    return typeof parsed.fingerprint === "string" ? (parsed as PrePushState) : null;
   } catch {
     return null;
   }
 }
 
 /** Block a release unless the pre-push checks verifiably ran on the current state. */
-export async function assertPrepushRan(): Promise<void> {
-  const stored = await readPrepushState();
+export async function assertPrePushRan(): Promise<void> {
+  const stored = await readPrePushState();
   const { fingerprint } = await computeFingerprint();
   if (stored === null || stored.fingerprint !== fingerprint) {
     throw new ExpectedError(

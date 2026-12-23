@@ -49,7 +49,7 @@ test("migrateStep materialises the standard project-owned badge config", async (
     deepStrictEqual(changed.includes("docs/SOURCE.md"), true);
     deepStrictEqual(changed.includes(BADGE_CONFIG_PATH), true);
     const config = readFileSync(BADGE_CONFIG_PATH, "utf8");
-    match(config, /from "lib-easy\/measurements"/);
+    match(config, /from "lib-easy\/helpers"/);
     match(config, /export default \{/);
     deepStrictEqual(await migrateStep(), []);
   });

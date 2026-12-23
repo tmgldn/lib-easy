@@ -8,7 +8,7 @@ import { libEasyRoot } from "./self.ts";
 /**
  * Measurements exposed to project badge resolvers as memoized on-demand functions: each
  * computes at most once per process, and only when something actually asks for it. Project
- * configs import these from "lib-easy/measurements" instead of receiving a context argument.
+ * configs import these from "lib-easy/helpers" instead of receiving a context argument.
  */
 
 let coveragePromise: Promise<number> | null = null;
