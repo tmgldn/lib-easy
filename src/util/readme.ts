@@ -1,9 +1,9 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { getBadgeSvg } from "./badge.ts";
+import { pkgJson as getPkgJson } from "./badgeHelpers.ts";
 import { resolveBadges, toCamelCase } from "./badges.ts";
 import { ExpectedError } from "./error.ts";
 import { makeReadOnly, writeFileAtomic } from "./fs.ts";
-import { pkgJson as getPkgJson } from "./measurements.ts";
 import { LEGACY_SOURCE_REGEX } from "./migrate.ts";
 
 export const README_MARKER = "<!-- DO NOT EDIT THIS ";

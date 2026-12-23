@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resetMeasurements } from "./measurements.ts";
+import { resetMeasurements } from "./badgeHelpers.ts";
 import { escapeMarkdownAlt, generateReadme } from "./readme.ts";
 import { libEasyRoot } from "./self.ts";
 
