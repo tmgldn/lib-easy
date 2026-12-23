@@ -25,6 +25,8 @@ generation are all set up automatically and re-asserted on every run.
 - `le build` — compile with TypeScript
 - `le upgrade` — upgrade lib-easy one major at a time, migrating and committing each step
 
+For a first migration from v0, run `npx lib-easy@1 upgrade` from a clean tree. The upgrade installs the exact migrating version itself, then commits the migrated files and regenerated README/badges.
+
 ## READMEs and Badges
 
 This library enables badges for dynamic data, and dynamic parameters, which are generated dynamically upon releases.

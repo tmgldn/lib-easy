@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path/posix";
+import { build } from "../build/build.ts";
 import { runChecks } from "../prePush/prePush.ts";
 import { sanityChecks } from "../sanityChecks/sanityChecks.ts";
 import { BADGE_CONFIG_PATH } from "../util/badges.ts";
@@ -9,9 +10,15 @@ import { installedMajor, RECORD_KEY, setRecord } from "../util/contract.ts";
 import { ExpectedError } from "../util/error.ts";
 import { exec, readExec, stdoutExec } from "../util/exec.ts";
 import { writeFileAtomic } from "../util/fs.ts";
-import { LEGACY_SOURCE_REGEX, migrateScriptValue, migrateSourceText } from "../util/migrate.ts";
+import {
+  migrateNodeEngine,
+  migrateScriptValue,
+  migrateSourceText,
+  migrateStockIndexText,
+} from "../util/migrate.ts";
 import { readPkgJson, writePkgJson } from "../util/pkgJson.ts";
-import { libEasyRoot } from "../util/self.ts";
+import { generateReadme, readGeneratedReadme } from "../util/readme.ts";
+import { libEasyRoot, version as libEasyVersion } from "../util/self.ts";
 import { strToVersion } from "../util/version.ts";
 
 /** Pure: smallest stable (non-prerelease) major greater than `current` in an npm versions list. */
@@ -28,10 +35,10 @@ export function pickNextMajor(versions: string[], current: number): number | nul
 }
 
 /**
- * This version's one-step migration (major 0 -> 1): swap legacy README source
- * delimiters to DYN_..._DYN, materialise the project-owned badge config without
- * overwriting an existing one, drop the duplicate non-standard "licence" key, and
- * rewrite pre-v1 hook command invocations in package.json scripts.
+ * This version's one-step migration (major 0 -> 1): migrate stock README source and
+ * JSDoc, materialise the project-owned badge config without overwriting an existing
+ * one, update the exact stock Node engine, drop the duplicate non-standard "licence"
+ * key, and rewrite pre-v1 hook command invocations in package.json scripts.
  * Returns the changed file paths. Future majors replace this with their own step.
  */
 export async function migrateStep(): Promise<string[]> {
@@ -56,6 +63,9 @@ export async function migrateStep(): Promise<string[]> {
       delete pkgJson.licence;
       pkgChanged = true;
     }
+    if (migrateNodeEngine(pkgJson)) {
+      pkgChanged = true;
+    }
     const scripts = pkgJson.scripts;
     if (typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)) {
       for (const [name, value] of Object.entries(scripts)) {
@@ -74,8 +84,37 @@ export async function migrateStep(): Promise<string[]> {
         changed.push("package.json");
       }
     }
+    if (existsSync("src/index.ts")) {
+      const source = await readFile("src/index.ts", "utf8");
+      const migrated = migrateStockIndexText(source, pkgJson);
+      if (migrated.migrated) {
+        await writeFileAtomic("src/index.ts", migrated.text);
+        changed.push("src/index.ts");
+      }
+    }
   }
   return changed;
+}
+
+/** Regenerate lib-easy-owned output during the upgrade so it is committed in the same step. */
+async function generateReadmeForUpgrade(changedFiles: string[]): Promise<void> {
+  if (!existsSync("docs/SOURCE.md")) {
+    return;
+  }
+  try {
+    await readGeneratedReadme();
+  } catch {
+    console.log("README.md is not lib-easy generated; skipping README and badge migration");
+    return;
+  }
+  // Package size is measured from the current build, not stale or missing dist output.
+  await build();
+  if (await generateReadme()) {
+    changedFiles.push("README.md");
+    if (existsSync("docs/badges")) {
+      changedFiles.push("docs/badges");
+    }
+  }
 }
 
 /** Commit one upgrade step: the migrated files plus the npm install effects. */
@@ -90,9 +129,19 @@ export async function commitUpgradeStep(changedFiles: string[], major: number): 
   }
 }
 
+async function npmInstallVersion(version: string): Promise<void> {
+  // Install the exact code performing this migration; major-only specs select the next major.
+  await exec("npm", [
+    "install",
+    "--save-dev",
+    "--save-exact",
+    `lib-easy@${version}`,
+    "--no-offline",
+  ]);
+}
+
 async function npmInstallMajor(major: number): Promise<void> {
-  // --no-offline: the npx wrapper is offline, but installing a new major needs the registry
-  await exec("npm", ["install", "--save-dev", `lib-easy@${major}`, "--no-offline"]);
+  await npmInstallVersion(String(major));
 }
 
 async function listVersions(): Promise<string[]> {
@@ -126,19 +175,32 @@ async function spawnChildUpgrade(): Promise<number> {
   });
 }
 
+const UPGRADE_WATCH_FILES: readonly string[] = [
+  "package.json",
+  "package-lock.json",
+  "docs/SOURCE.md",
+  BADGE_CONFIG_PATH,
+  "README.md",
+  "src/index.ts",
+];
+const UPGRADE_WATCH_DIRECTORIES: readonly string[] = ["docs/badges/"];
+
 async function assertUpgradeTreeClean(): Promise<void> {
   const status = await stdoutExec("git", ["status", "--porcelain"]);
-  const watch = new Set(["package.json", "package-lock.json", "docs/SOURCE.md", BADGE_CONFIG_PATH]);
   const dirty = status.stdout.split("\n").some((line) => {
     if (line.trim() === "") {
       return false;
     }
     const path = (line.slice(3).split(" -> ").pop() ?? "").trim();
-    return watch.has(path);
+    return (
+      UPGRADE_WATCH_FILES.includes(path) ||
+      UPGRADE_WATCH_DIRECTORIES.some((directory) => path.startsWith(directory))
+    );
   });
   if (dirty) {
+    const watched = [...UPGRADE_WATCH_FILES, ...UPGRADE_WATCH_DIRECTORIES].join(", ");
     throw new ExpectedError(
-      `commit or stash changes to package.json, package-lock.json, docs/SOURCE.md and ${BADGE_CONFIG_PATH} before upgrading`,
+      `commit or stash changes to ${watched} before upgrading; then run \`npx lib-easy@${installedMajor()} upgrade\` from a clean tree`,
     );
   }
 }
@@ -146,18 +208,8 @@ async function assertUpgradeTreeClean(): Promise<void> {
 async function recordMajor(): Promise<number> {
   const pkgJson = await readPkgJson();
   const record = pkgJson?.[RECORD_KEY];
-  if (typeof record === "number") {
-    return record;
-  }
-  // Baseline: no record means major 0 when legacy delimiters are present (the pre-contract
-  // era), otherwise the project is already current.
-  try {
-    return LEGACY_SOURCE_REGEX.test(await readFile("docs/SOURCE.md", "utf8"))
-      ? 0
-      : installedMajor();
-  } catch {
-    return installedMajor();
-  }
+  // Current templates always write the record, so its absence identifies a legacy project.
+  return typeof record === "number" ? record : 0;
 }
 
 /**
@@ -198,9 +250,12 @@ export async function upgrade(): Promise<void> {
   } else {
     if (record === installed - 1) {
       console.log(`lib-easy upgrade: migrating project ${record} -> ${installed}...`);
+      // Bootstrap clean npx upgrades and align manifests with the exact migrating code.
+      await npmInstallVersion(libEasyVersion());
       const changedFiles = await migrateStep();
       await setRecord(installed);
       await sanityChecks();
+      await generateReadmeForUpgrade(changedFiles);
       await commitUpgradeStep(changedFiles, installed);
       record = installed;
     } else if (!isChild) {

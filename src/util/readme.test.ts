@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { resetMeasurements } from "./measurements.ts";
 import { escapeMarkdownAlt, generateReadme } from "./readme.ts";
+import { libEasyRoot } from "./self.ts";
 
 test("escapeMarkdownAlt escapes brackets and backslashes", () => {
   deepStrictEqual(escapeMarkdownAlt("a]b[c\\d"), "a\\]b\\[c\\\\d");
@@ -49,6 +50,56 @@ export default {
     deepStrictEqual(await generateReadme(), true);
     match(readFileSync("README.md", "utf8"), /!\[npm: v2\.0\.0\]\(docs\/badges\/badge\.npm\.svg\)/);
     match(readFileSync("docs/badges/badge.npm.svg", "utf8"), /#d56930/);
+  } finally {
+    process.chdir(previous);
+    resetMeasurements();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stock templates match generated README and every badge SVG", async () => {
+  const root = libEasyRoot();
+  const dir = mkdtempSync(join(tmpdir(), "le-template-parity-"));
+  const previous = process.cwd();
+  try {
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "fixture", version: "0.1.0", license: "CC BY 4.0" }),
+    );
+    writeFileSync(
+      join(dir, "docs/SOURCE.md"),
+      readFileSync(join(root, "template/docs/SOURCE.md.template"), "utf8"),
+    );
+    const config = readFileSync(join(root, "template/docs/badges.config.mts.template"), "utf8")
+      .replace('import type { BadgeEntry } from "lib-easy";', "type BadgeEntry = unknown;")
+      .replace('from "lib-easy/helpers"', 'from "./helpers.mts"');
+    writeFileSync(join(dir, "docs/badges.config.mts"), config);
+    writeFileSync(
+      join(dir, "docs/helpers.mts"),
+      `import { readFileSync } from "node:fs";
+export const coveragePercent = async () => 100;
+export const installSize = async () => "987B";
+export const pkgJson = async () => JSON.parse(readFileSync("package.json", "utf8"));
+`,
+    );
+
+    process.chdir(dir);
+    resetMeasurements();
+    deepStrictEqual(await generateReadme(), true);
+
+    const expectedReadme = readFileSync(
+      join(root, "template/README.md.template"),
+      "utf8",
+    ).replaceAll("INIT_PACKAGE_NAME_INIT", "fixture");
+    deepStrictEqual(readFileSync("README.md", "utf8"), expectedReadme);
+    for (const key of ["npm", "types", "dependencies", "size", "licence", "coverage"]) {
+      deepStrictEqual(
+        readFileSync(`docs/badges/badge.${key}.svg`, "utf8"),
+        readFileSync(join(root, `template/docs/badges/badge.${key}.svg.template`), "utf8"),
+        key,
+      );
+    }
   } finally {
     process.chdir(previous);
     resetMeasurements();

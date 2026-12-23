@@ -97,7 +97,7 @@ export async function generateReadme(): Promise<boolean> {
   if (LEGACY_SOURCE_REGEX.test(readme)) {
     throw new ExpectedError(
       "legacy XZX_..._ZXZ placeholders reached README generation." +
-        "\nRun `lib-easy upgrade` to migrate docs/SOURCE.md.",
+        "\nRun `npx lib-easy@1 upgrade` from a clean tree to migrate docs/SOURCE.md.",
     );
   }
 

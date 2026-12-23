@@ -4,13 +4,13 @@
 
 ![npm: v0.1.0](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 987B](docs/badges/badge.size.svg) ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 100%](docs/badges/badge.coverage.svg)
 
-`INIT_PACKAGE_NAME_INIT` ...
-
 <!-- e.g. quick intro, v brief motivation -->
 
+<!--
 ## Example
 
-<!-- Manually add example code block here! -->
+Manually add example code block here!
+-->
 
 ## Install
 
