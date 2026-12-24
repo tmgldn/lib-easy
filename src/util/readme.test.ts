@@ -74,14 +74,13 @@ test("stock templates match generated README and every badge SVG", async () => {
     writeFileSync(
       join(dir, "docs/helpers.mts"),
       `import { readFileSync } from "node:fs";
-export const coveragePercent = async () => 100;
-export const installSize = async () => "987B";
-export const pkgJson = async () => JSON.parse(readFileSync("package.json", "utf8"));
+export const getCoveragePercent = async () => 100;
+export const getInstallSize = async () => "987B";
+export const getPkgJson = async () => JSON.parse(readFileSync("package.json", "utf8"));
 `,
     );
 
     process.chdir(dir);
-    resetMeasurements();
     deepStrictEqual(await generateReadme(), true);
 
     const expectedReadme = readFileSync(
@@ -98,7 +97,6 @@ export const pkgJson = async () => JSON.parse(readFileSync("package.json", "utf8
     }
   } finally {
     process.chdir(previous);
-    resetMeasurements();
     rmSync(dir, { recursive: true, force: true });
   }
 });

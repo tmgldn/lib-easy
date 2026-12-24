@@ -131,13 +131,7 @@ export async function commitUpgradeStep(changedFiles: string[], major: number): 
 
 async function npmInstallVersion(version: string): Promise<void> {
   // Install the exact code performing this migration; major-only specs select the next major.
-  await exec("npm", [
-    "install",
-    "--save-dev",
-    "--save-exact",
-    `lib-easy@${version}`,
-    "--no-offline",
-  ]);
+  await exec("npm", ["install", "--save-dev", `lib-easy@${version}`, "--no-offline"]);
 }
 
 async function npmInstallMajor(major: number): Promise<void> {
