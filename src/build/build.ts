@@ -9,6 +9,16 @@ const EXECUTABLE_MODE = 0o755;
 const BUILD_CONFIG = "tsconfig.tmp.json";
 const BUILD_OPTIONS = { noEmit: false, declaration: true, outDir: "dist" };
 
+async function runOptionalScript(name: "build-post" | "build-check"): Promise<void> {
+  const pkgJson = JSON.parse(await readFile("package.json", "utf8")) as {
+    scripts?: Record<string, unknown>;
+  };
+  if (typeof pkgJson.scripts?.[name] === "string") {
+    // Node runs only the named script, without npm's automatic pre/post lifecycle.
+    await exec("node", ["--run", name]);
+  }
+}
+
 async function resolveBin(target: string, rootDir: string): Promise<void> {
   const normalised = join(target);
   if (!normalised.startsWith("dist/")) {
@@ -60,6 +70,8 @@ export async function build(): Promise<void> {
   await rm(BUILD_OPTIONS.outDir, { recursive: true, force: true });
   try {
     await exec("tsc", ["-p", BUILD_CONFIG]);
+    // Additional producers run immediately after compilation and before all build checks.
+    await runOptionalScript("build-post");
   } catch (error) {
     await rm(BUILD_CONFIG, { force: true });
     throw error;
@@ -81,4 +93,7 @@ export async function build(): Promise<void> {
       await chmod(target, EXECUTABLE_MODE);
     }),
   );
+
+  // Project-specific checks run after the complete build has been validated.
+  await runOptionalScript("build-check");
 }

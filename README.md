@@ -27,6 +27,23 @@ generation are all set up automatically and re-asserted on every run.
 
 For a first migration from v0, run `npx lib-easy@1 upgrade` from a clean tree. The upgrade installs the exact migrating version itself, then commits the migrated files and regenerated README/badges.
 
+### Build hooks
+
+Managed projects can define two optional scripts:
+
+```json
+{
+  "scripts": {
+    "build-post": "npm run build:cjs-compat",
+    "build-check": "node checkDist.mjs"
+  }
+}
+```
+
+`build-post` runs after the automatic TypeScript build and before export and bin validation. Use it for additional outputs such as CJS. `build-check` runs after that validation for project-specific behavioral checks.
+
+The full order is clean, automatic build, `build-post`, export and bin validation, then `build-check`. Either script is skipped when absent. They are invoked with `node --run`, without npm's automatic pre/post lifecycle, so each runs exactly once per build.
+
 ## READMEs and Badges
 
 This library enables badges for dynamic data, and dynamic parameters, which are generated dynamically upon releases.
